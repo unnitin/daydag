@@ -225,6 +225,7 @@ session, which is what makes scheduling a design question rather than a crontab.
 | weekly | VP feedback scan | existing routine — **fed, never absorbed** |
 | Sun 17:25 → 17:30 | pulse → week-ahead | DayDAG |
 | Sat 07:13 (Sun catch-up), only when a Sponsor 1:1 falls in the coming week | progress deck refresh: next version, pre-read copy (never sent), DM with changes and talking points | `progress-deck` - runs today, see USAGE "The weekend progress deck" |
+| daily 07:13, works only the day before a Sponsor 1:1 | Sponsor 1:1 page and backpocket refresh: role examples from the last two weeks, talking points, feedback questions; page edited only while private, else staged for his go; DM | `sponsor-one-pager` - runs today, see USAGE "The day-before Sponsor page" |
 
 Five DayDAG schedules, not six: the pulse is a pre-step of three of them.
 

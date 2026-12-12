@@ -314,6 +314,7 @@ def test_the_scheduling_table_is_a_projection_of_the_manifests(shipped):
     assert set(shipped.schedule()) == {
         "daily-loops",
         "progress-deck",
+        "sponsor-one-pager",
         "team-practices",
         "weekly-feedback-scan",
         "weekly-planning-and-progress",

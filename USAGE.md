@@ -411,6 +411,40 @@ writes only in the deck's folder and `runs/`, builds only through
 write that the prompt restricts to your DM. By hand any day: `/progress-deck`.
 Log: `runs/progress-deck-<monday>.log`.
 
+## The day-before Sponsor page
+
+The one-page table the bi-weekly Sponsor 1:1 runs from, and its private
+backpocket (`SPONSOR_PAGE_DOC` and `SPONSOR_BACKPOCKET_DOC` in `.env`, both
+Claude Docs), refresh themselves the day before each 1:1. Every morning a
+launchd job asks the calendar whether tomorrow holds a 1:1 with the Sponsor (by
+attendees, as the progress deck does). If not, the run stops and posts nothing.
+If so, it reads the last call's notes, the Sponsor's messages and the latest
+progress deck, refreshes each area's role example from the last two weeks and
+any number that moved, rewrites the backpocket (talking points, feedback
+questions, roadmap status, sources, his feedback log), and DMs you the links and
+what needs you. While the page is private it is edited in place; once you have
+shared it, the run leaves it untouched and stages the new tables in the
+backpocket for your go, so nothing changes in front of the Sponsor unasked.
+
+```sh
+scripts/install-sponsor-page.sh             # install (after install-morning.sh) and probe
+scripts/install-sponsor-page.sh --remove    # take it off
+scripts/sponsor-page.sh --probe             # .env keys, directory, claude
+DAYDAG_POST=no scripts/sponsor-page.sh      # a dry run now for tomorrow: lists changes, writes nothing
+DAYDAG_SPONSOR_DAY=2026-12-31 scripts/sponsor-page.sh   # prep a named day's call
+```
+
+Same app, same grant: the gate (`scripts/sponsor-page-gate.sh`, copied to
+`~/.local/state/daydag`) opens the app with `--sponsor-page`, and `morning.sh`
+hands that to `scripts/sponsor-page.sh`. Slots run every 30 minutes from 07:13
+to 12:43, every day; a finished run (prepped, staged, or no 1:1 tomorrow) writes
+`runs/sponsor-page-<call day>.done` and the rest of the day stands down, and a
+failed run is retried up to three times. The gate stands down while the
+checked-out branch has no `scripts/sponsor-page.sh`. The run's allowlist:
+read-only connectors, the Docs connector's `update` (never `batch`, so it cannot
+create a doc), and one Slack write that the prompt restricts to your DM. By
+hand any day: `/sponsor-one-pager`. Log: `runs/sponsor-page-<call day>.log`.
+
 ## Honest status
 
 The foundations are solid and heavily tested. The wiring is where the bugs are:
