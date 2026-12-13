@@ -17,11 +17,9 @@
 set -eu
 cd "${0:A:h}/.."
 
-# The same app also carries the weekend progress-deck refresh: its gate opens the
-# app with --progress-deck (scripts/progress-deck-gate.sh), so that run holds this
-# app's grant too and no second app needs granting. exec keeps it the app's child.
-if [[ "${1:-}" == "--progress-deck" ]]; then shift; exec /bin/zsh scripts/progress-deck.sh "$@"; fi
-# And the day-before Sponsor 1:1 page (scripts/sponsor-page-gate.sh), the same way.
+# The same app also carries the day-before progress site (scripts/sponsor-page-gate.sh):
+# it holds this app's grant too, so no second app needs granting. exec keeps it the
+# app's child.
 if [[ "${1:-}" == "--sponsor-page" ]]; then shift; exec /bin/zsh scripts/sponsor-page.sh "$@"; fi
 
 STATE="$HOME/.local/state/daydag"

@@ -1,6 +1,6 @@
 ---
 name: cost-check
-description: "Check the cloud bill and the cost-saving levers for Nitin: what GCP and Databricks are running at now against a base week, whether each lever's saving shows on the bill, what drove a spike, and what moved in Slack since the last check. Billing tables first (Databricks system.billing, the GCP billing export), Slack second (the lever register canvas and the cost threads). Read only: never edits the canvas, a ticket or a channel. Use for \"check cost\", \"what is the bill running at\", \"are the savings landing\", \"has the stable cost moved\", \"what drove yesterday's Databricks spend\", \"cost update\", \"is lever X on the bill\". Do NOT use for building the cost deck (consulting-slides) or for expenses (expenses)."
+description: "Check the cloud bill and the cost-saving levers for Nitin: what GCP and Databricks are running at now against a base week, whether each lever's saving shows on the bill, what drove a spike, and what moved in Slack since the last check. Billing tables first (Databricks system.billing, the GCP billing export), Slack second (the lever register canvas and the cost threads). Read only: never edits the canvas, a ticket or a channel. Also the source of every number when the cost deck is refreshed: `bill` gives the month-by-month table and the latest whole week's pace in one read. Use for \"check cost\", \"what is the bill running at\", \"are the savings landing\", \"has the stable cost moved\", \"what drove yesterday's Databricks spend\", \"cost update\", \"is lever X on the bill\". Do NOT use for laying out the cost deck's slides (consulting-slides) or for expenses (expenses)."
 daydag:
   # Invoked by hand. Reads the two billing tables through `daydag.cost` and the
   # cost threads through Slack; writes nothing. Findings come back in chat, a
@@ -27,6 +27,11 @@ Run from the repo root. Each command prints its basis on the first line; keep it
 in the answer.
 
 ```sh
+# the bill by line: the last five invoice months, then the latest whole week as a
+# monthly pace and its change on the last month. --net 0.04 for what is paid.
+python -m daydag.cost bill
+python -m daydag.cost bill --net 0.04
+
 # the whole GCP bill by service, base week against the last whole days
 python -m daydag.cost gcp --base 2026-10-29:2026-11-04 --recent 2026-11-07:2026-11-10
 
@@ -75,6 +80,35 @@ Rules the arithmetic does not enforce for you:
   connector reports a missing grant as an "outputSchema" error; `daydag.cost`
   goes through the statement API and prints the source's own message. Never fill
   in a number.
+
+## For the cost deck: every pace is the latest whole week
+
+When the cost deck is refreshed, **every page that shows a pace, a run rate or a
+month-by-month table is re-read on the latest whole week at build time**. A
+page is never left on an older week because its layout did not change: on 8
+Dec page 3 still showed the 29 Oct-4 Nov week after page 2 had moved to 1-7 Dec,
+and he had to ask twice.
+
+1. Run `bill` (before the discount: the basis of the by-service and lever
+   pages) and `bill --net <discount>` (what is paid: the summary page). Both
+   print the last five invoice months by line and the latest whole week, from
+   one read of the table's freshness.
+2. List every page with a week or a pace on it before building, and the week
+   each one shows. Any page whose week is not the one `bill` printed gets the
+   new figures. The only page that keeps an older week is a bridge's base
+   week, and it says so on the page. A page left behind for any other reason
+   is an open item in the reply, named with its week, never a silent one.
+3. The deck's figures for the same week agree to the dollar across pages:
+   when one page is re-read, the others showing that week are re-read in the
+   same build, not left on the earlier read. Late charges move a week by a
+   few hundred dollars a day for days after it ends.
+4. A line that moved more than $5k a month against the last month gets
+   `movers` on its biggest day before the deck says why.
+
+The lines are the deck's: Databricks, BigQuery queries, BigQuery reserved
+capacity, AlloyDB, Cloud Storage, Compute Engine (with Kubernetes), AI models
+(Vertex AI and model marketplace), everything else. `--by service` gives the raw
+services when a line needs splitting.
 
 ## 2. Read what people say - Slack
 

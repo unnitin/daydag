@@ -31,12 +31,14 @@ mkdir -p "$HOME/Library/LaunchAgents" "$STATE/runs"
 cp "$REPO/scripts/sponsor-page-gate.sh" "$GATE"
 chmod +x "$GATE"
 
-# Every day (no Weekday key), every 30 minutes, 07:13 to 12:43.
+# Weekdays (Monday 1 to Friday 5), every 30 minutes, 07:13 to 12:43.
 slots=""
-for hour in 7 8 9 10 11 12; do
-  for minute in 13 43; do
-    slots+="    <dict><key>Hour</key><integer>$hour</integer><key>Minute</key><integer>$minute</integer></dict>
+for weekday in 1 2 3 4 5; do
+  for hour in 7 8 9 10 11 12; do
+    for minute in 13 43; do
+      slots+="    <dict><key>Weekday</key><integer>$weekday</integer><key>Hour</key><integer>$hour</integer><key>Minute</key><integer>$minute</integer></dict>
 "
+    done
   done
 done
 cat >"$PLIST" <<PLIST
@@ -58,7 +60,7 @@ $slots  </array>
 PLIST
 plutil -lint "$PLIST" >/dev/null
 launchctl bootstrap "$TARGET" "$PLIST"
-echo "installed $LABEL: daily 07:13-12:43 every 30 min -> $GATE -> $APP -> $REPO/scripts/morning.sh --sponsor-page (headless; works only the day before a Sponsor 1:1)"
+echo "installed $LABEL: weekdays 07:13-12:43 every 30 min -> $GATE -> $APP -> $REPO/scripts/morning.sh --sponsor-page (headless; builds two working days before a meeting w/ the Sponsor or on the 1:1's two-week cadence, applies his answers the next day)"
 
 echo "probe:"
 zsh "$REPO/scripts/sponsor-page.sh" --probe | sed 's/^/  /'

@@ -1,14 +1,15 @@
 #!/bin/zsh
-# The launch gate for the day-before Sponsor 1:1 page refresh (the
-# sponsor-one-pager skill).
+# The launch gate for the day-before progress site refresh (the progress-site
+# skill).
 #
 # launchd runs a copy of THIS from ~/.local/state/daydag (a bare launchd zsh
-# cannot read ~/Documents) every 30 minutes from 07:13 to 12:43, every day. The
+# cannot read ~/Documents) every 30 minutes from 07:13 to 12:43, on weekdays. The
 # gate opens the real run headless in "DayDAG Morning.app" with --sponsor-page,
-# which morning.sh hands to scripts/sponsor-page.sh. The run asks the calendar
-# whether tomorrow holds a 1:1 with the Sponsor and stops at once if not. Once a
-# day's run has finished (prepped, staged, or no 1:1 tomorrow), the rest of the
-# day stands down; a failed run is retried, three attempts at most.
+# which morning.sh hands to scripts/sponsor-page.sh. The run first applies his
+# answers to yesterday's big changes, if any wait, then asks the calendar whether
+# the day two working days ahead holds a meeting w/ the Sponsor (or the 1:1's
+# two-week cadence day) and stops at once if not. Once a day's run has finished,
+# the rest of the day stands down; a failed run is retried, three attempts at most.
 #
 #   scripts/sponsor-page-gate.sh                        # what launchd runs (via its copy)
 #   DAYDAG_GATE_DRY=1 scripts/sponsor-page-gate.sh      # print the decision, open nothing
@@ -29,10 +30,14 @@ fi
 OPEN="${DAYDAG_GATE_OPEN:-700}"
 CLOSE="${DAYDAG_GATE_CLOSE:-1300}"
 MAX="${DAYDAG_GATE_ATTEMPTS:-3}"
-DAY="$(date -v+1d +%F)"   # the call day this morning's run preps for, and the marker's key
+DAY="$(date +%F)"   # today: the marker's key (the runner works out the call day)
 
 say() { echo "== $(date '+%F %T %Z') sponsor-page gate: $*"; }   # launchd keeps stdout in runs/launchd.log
 
+if (( $(date +%u) > 5 )) && [[ -z "${DAYDAG_GATE_NOW:-}" ]]; then
+  say "weekend - not running"
+  exit 0
+fi
 if (( NOW < OPEN || NOW >= CLOSE )); then
   say "outside the $OPEN-$CLOSE window - not running"
   exit 0
@@ -41,7 +46,7 @@ if [[ -f "$RUNS/sponsor-page-$DAY.done" ]]; then
   say "today's run finished ($(cat "$RUNS/sponsor-page-$DAY.done")) - standing down"
   exit 0
 fi
-for lock in "$STATE/sponsor-page.lock" "$STATE/morning.lock" "$STATE/progress-deck.lock"; do
+for lock in "$STATE/sponsor-page.lock" "$STATE/morning.lock"; do
   if [[ -d "$lock" ]] && [[ -z "$(find "$lock" -maxdepth 0 -mmin +240 2>/dev/null)" ]]; then
     say "${lock:t} is held - a run is in progress, standing down"
     exit 0
@@ -68,9 +73,9 @@ if (( N > MAX )); then
   exit 0
 fi
 if [[ -n "${DAYDAG_GATE_DRY:-}" ]]; then
-  say "dry: would open attempt $N headless in $APP -> $REPO/scripts/morning.sh --sponsor-page (call day $DAY)"
+  say "dry: would open attempt $N headless in $APP -> $REPO/scripts/morning.sh --sponsor-page (run day $DAY)"
   exit 0
 fi
 echo "$N" >"$ATTEMPTS"
-say "attempt $N -> $APP -> $REPO/scripts/morning.sh --sponsor-page (call day $DAY, headless)"
+say "attempt $N -> $APP -> $REPO/scripts/morning.sh --sponsor-page (run day $DAY, headless)"
 exec /usr/bin/open -g -a "$APP" --args --sponsor-page

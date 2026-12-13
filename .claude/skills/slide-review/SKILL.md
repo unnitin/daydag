@@ -23,7 +23,7 @@ examples, for when a check needs judging.
 |---|---|
 | 1, the argument: governing thought, key lines, groupings, SCQA | `references/pyramid.md` |
 | 2 and 3, each slide and the build across slides; which exhibit for which message | `references/bcg-flow.md` |
-| 4, the sceptic's questions, numbers forensics, where the plan lands, the pre-mortem | `references/attack.md` |
+| 4, the sceptic's questions, numbers forensics, where the plan lands, the pre-mortem, value cases | `references/attack.md` |
 
 Run every command from the DayDAG repo root (where `.env` lives). `python` is not on the
 path there: use `.venv/bin/python` for the `daydag` package and `python3` for
@@ -36,7 +36,11 @@ the skill's scripts, which need only the standard library.
   deck path, the brief and this file's path. A reviewer who knows what the slide was meant
   to say reads that meaning into it.
 - **Read as the audience, not as the author.** Name the person (by role) and the question
-  they walk in with. Every finding is phrased as what that person would say or ask.
+  they walk in with. Every finding is phrased as what that person would say or ask. When
+  a persona file exists for that reader (the Sponsor's sits beside the progress site's
+  source, `${PROGRESS_SITE_DIR}/sponsor-persona.md`), read it first and ask in his
+  words; a question with nothing behind it in the persona or the CFO lens (attack.md
+  §12) is left out, so the review plays the reader and does not invent him.
 - **Guilty until proven.** A title is a claim until the exhibit proves it; a number is wrong
   until its source, period and denominator are on the page; a grouping has a gap until
   you have looked for one.

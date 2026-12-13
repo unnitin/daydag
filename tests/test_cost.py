@@ -13,12 +13,16 @@ from daydag.cost import (
     OneOff,
     Window,
     before_after,
+    bill_months,
     databricks_rows,
     databricks_sql,
+    gcp_months_sql,
     gcp_sql,
     main,
+    months_before,
     movers,
     pace,
+    render_bill,
     render_lever,
     render_pace,
     run_bigquery,
@@ -394,3 +398,88 @@ def test_a_name_matching_two_resources_is_flagged(tmp_path, capsys, monkeypatch)
     out = capsys.readouterr().out
     assert rc == 0
     assert "2 resources match 'etl'" in out and "SUM" in out
+
+
+def test_months_sql_reads_whole_invoice_months_and_leaves_commits_out():
+    sql = gcp_months_sql("proj.ds.export", "202607", "202611", by="line")
+    assert "invoice.month BETWEEN '202607' AND '202611'" in sql
+    assert "NOT LOWER(sku.description) LIKE '%subscription%'" in sql
+    assert "DATE(_PARTITIONTIME) >= DATE_SUB(DATE '2026-07-01'" in sql
+    assert "'BigQuery: reserved capacity'" in sql and "ROUND(SUM(cost), 2)" in sql
+    with pytest.raises(ValueError):
+        gcp_months_sql("proj.ds.export", "2026-07", "202611", by="line")
+    with pytest.raises(ValueError):
+        gcp_months_sql("proj.ds.export", "202613", "202611", by="line")
+
+
+def test_net_takes_credits_and_the_discount_off_googles_services_only():
+    sql = gcp_sql("p.d.t", D("2026-12-01"), D("2026-12-07"), by="line", tz="UTC", net=0.04)
+    # Databricks stays at cost: a commit draw is a cost with an equal credit
+    assert "WHEN service.description = 'Databricks' THEN cost" in sql
+    assert "* 0.9600" in sql and "ELSE cost + IFNULL(" in sql
+    with pytest.raises(ValueError):
+        gcp_sql("p.d.t", D("2026-12-01"), D("2026-12-07"), by="line", tz="UTC", net=4)
+
+
+def test_the_months_are_whole_ones_before_the_week():
+    assert months_before(Window.parse("2026-12-01:2026-12-07"), 2) == ["202610", "202611"]
+    assert months_before(Window.parse("2026-11-24:2026-11-30"), 1) == ["202611"]
+    assert months_before(Window.parse("2027-01-03:2027-01-09"), 2) == ["202611", "202612"]
+
+
+def test_render_bill_sets_the_week_against_the_last_month():
+    months = bill_months(
+        [
+            ["202610", "Databricks", "3000"],
+            ["202610", "Everything else", "9000"],
+            ["202611", "Databricks", "6000"],
+            ["202611", "Everything else", "300"],
+            ["202611", "AlloyDB", "600"],
+        ]
+    )
+    week = pace(
+        rows({"2026-12-01": {"Databricks": 100, "AlloyDB": 10, "Everything else": 20}}),
+        Window.parse("2026-12-01:2026-12-01"),
+    )
+    out = render_bill(months, week, order=["202610", "202611"], basis="b")
+    lines = out.splitlines()
+    head = next(i for i, x in enumerate(lines) if x.startswith("$ a month"))
+    body = [x.split()[0] for x in lines[head + 1 : head + 4]]
+    assert body == ["Databricks", "AlloyDB", "Everything"]  # the rest renders last
+    dbx = lines[head + 1].split()
+    assert dbx[1:] == ["$3.0k", "$6.0k", "$3.0k", "-$3.0k"]
+    assert "AlloyDB" in lines[head + 2] and "$0.0k" in lines[head + 2]  # no October row
+    total = next(x for x in lines if x.startswith("TOTAL")).split()
+    assert total[1:] == ["$12.0k", "$6.9k", "$3.9k", "-$3.0k"]
+
+
+def test_bill_reads_the_week_from_the_tables_freshness(tmp_path, capsys, monkeypatch):
+    from datetime import UTC, datetime
+
+    from daydag import cost
+
+    fresh = str(datetime(2026, 12, 8, 18, tzinfo=UTC).timestamp())
+    asked: list[str] = []
+    answers = iter(
+        [
+            [[fresh]],
+            [["202611", "Databricks", "3000"]],
+            [["2026-12-01", "Databricks", "50"], ["2026-12-07", "Databricks", "150"]],
+        ]
+    )
+
+    def run(q, **kw):
+        asked.append(q)
+        return next(answers)
+
+    monkeypatch.setattr(cost, "run_bigquery", run)
+    env = tmp_path / ".env"
+    env.write_text(
+        "TIMEZONE=UTC\nGCP_BILLING_EXPORT_TABLE=proj.ds.export\nGCP_BILLING_QUERY_PROJECT=proj\n"
+    )
+    assert main(["bill", "--months", "1", "--env", str(env)]) == 0
+    out = capsys.readouterr().out
+    assert "invoice.month BETWEEN '202611' AND '202611'" in asked[1]
+    assert "BETWEEN DATE '2026-12-01' AND DATE '2026-12-07'" in asked[2]
+    assert "pace 1 Dec-7 Dec" in out
+    assert "2 of 7 days with data" in out

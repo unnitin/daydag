@@ -376,74 +376,58 @@ payloads it fetched beside it; the gate's and the app's own lines go to
 `runs/launchd.log`. It runs on this machine, not in the cloud, because it reads
 your vault and the event log, which only this machine has.
 
-## The weekend progress deck
+## The day-before progress site
 
-The Sponsor progress deck (`PROGRESS_DECK` in `.env`) refreshes itself the
-weekend before each 1:1 with the Sponsor. On Saturday mornings a launchd job
-hunts the coming Monday to Sunday on your calendar for a 1:1 with the Sponsor
-(attendees, not titles: the required guests are exactly you and the Sponsor,
-whose email comes from the people directory). If there is one, the run reads
-what moved since the latest version - your stickies and edits, the pending
-file, the Sponsor DM and the last call's notes, Jira, GitHub and Slack -
-builds the next `-YYYY-MM-DD-vNN` beside it through consulting-slides, has it
-reviewed, builds a pre-read copy without speaker notes, and DMs you what
-changed, what needs you, and talking points. Numbers, dates and status move on
-their own; new pages, order and format wait in the pending file for your go.
-Nothing is sent to the Sponsor. No 1:1 in the window: it posts nothing.
+The Data & AI progress website (`PROGRESS_SITE` in `.env`, its one-file source in
+`PROGRESS_SITE_DIR`) and the private backpocket for the bi-weekly Sponsor 1:1
+(`SPONSOR_BACKPOCKET_DOC`, a Claude Doc) refresh themselves two working days before
+each meeting with the Sponsor, and every two weeks when there is none.
+The site is one read for the Sponsor and the executives you share it with: Home (a
+pyramid summary), Progress (each area's goal, what the team moved and what you did,
+last two weeks, with a Gantt per area from Jira, GitHub, Slack and production), How
+it fits together, the interactive Business plan, and Sources. It is the only
+way the Sponsor is updated: the one-page table, the progress deck and their skills
+were deprecated on 2026-12-12, and nothing reads them.
 
-```sh
-scripts/install-progress-deck.sh             # install (after install-morning.sh) and probe
-scripts/install-progress-deck.sh --remove    # take it off
-scripts/progress-deck.sh --probe             # deck, node, LibreOffice, directory, claude
-DAYDAG_POST=no scripts/progress-deck.sh      # a dry run now: hunts and lists changes, builds and posts nothing
-```
-
-It reuses "DayDAG Morning.app" and its grant: the gate
-(`scripts/progress-deck-gate.sh`, copied to `~/.local/state/daydag`) opens the
-app with `--progress-deck`, and `morning.sh` hands that to
-`scripts/progress-deck.sh`. Slots run every 30 minutes from 07:13 to 12:43 on
-Saturday, again on Sunday as a catch-up; a finished run (built, no 1:1, or
-nothing moved) writes `runs/progress-deck-<monday>.done` and the rest of the
-weekend stands down, and a run that fails before building is retried up to
-three times. The run's tool allowlist is its guardrail: read-only connectors,
-writes only in the deck's folder and `runs/`, builds only through
-`progress-deck.sh --build` (a new file, never one that exists), and one Slack
-write that the prompt restricts to your DM. By hand any day: `/progress-deck`.
-Log: `runs/progress-deck-<monday>.log`.
-
-## The day-before Sponsor page
-
-The one-page table the bi-weekly Sponsor 1:1 runs from, and its private
-backpocket (`SPONSOR_PAGE_DOC` and `SPONSOR_BACKPOCKET_DOC` in `.env`, both
-Claude Docs), refresh themselves the day before each 1:1. Every morning a
-launchd job asks the calendar whether tomorrow holds a 1:1 with the Sponsor (by
-attendees, as the progress deck does). If not, the run stops and posts nothing.
-If so, it reads the last call's notes, the Sponsor's messages and the latest
-progress deck, refreshes each area's role example from the last two weeks and
-any number that moved, rewrites the backpocket (talking points, feedback
-questions, roadmap status, sources, his feedback log), and DMs you the links and
-what needs you. While the page is private it is edited in place; once you have
-shared it, the run leaves it untouched and stages the new tables in the
-backpocket for your go, so nothing changes in front of the Sponsor unasked.
+Every weekday morning a launchd job asks the calendar whether the day **two working
+days ahead** (Thursday for a Tuesday run) holds a meeting with the Sponsor: the 1:1
+series, **including an instance you declined** (found by its recurring id, so a
+moved, retitled or widened instance still counts), or any meeting of five guests or
+fewer with both of you. It also triggers on the 1:1's two-week cadence day when the
+series has no instance there, so the update goes out every two weeks regardless.
+Nothing: the run stops after that one read and posts nothing. Otherwise it builds the
+next version of the site on a staged copy (`runs/site-<call day>/`), checks it, has
+four fresh agents fact-check it (the fourth reads it as the Sponsor), and publishes
+the **small changes** (counts, dates, new evidence, sources) only while the site is
+private to you. **Big changes** (a headline figure moving more than 10%, a new risk,
+a goal or date changing, a lever added or dropped, anything structural) are not
+applied: the DM lists them numbered and you reply in its thread `go 1 3`, `go all`
+or `no`. The next morning's run reads your reply, applies what you approved and
+publishes. When the meeting is not happening (you or the Sponsor declined, it was
+cancelled, or it is a cadence day with no meeting), the run also writes one **Gmail
+draft** to the Sponsor, after your answer so it matches the site, and the DM says to
+review the site before you send it. It is never sent for you.
 
 ```sh
 scripts/install-sponsor-page.sh             # install (after install-morning.sh) and probe
 scripts/install-sponsor-page.sh --remove    # take it off
-scripts/sponsor-page.sh --probe             # .env keys, directory, claude
-DAYDAG_POST=no scripts/sponsor-page.sh      # a dry run now for tomorrow: lists changes, writes nothing
+scripts/sponsor-page.sh --probe             # .env keys, site source, directory, claude
+DAYDAG_POST=no scripts/sponsor-page.sh      # a dry run now for two working days out: the trigger, branch and changes, writes nothing
 DAYDAG_SPONSOR_DAY=2026-12-31 scripts/sponsor-page.sh   # prep a named day's call
+zsh .claude/skills/progress-site/scripts/site-check.sh check <index.html> <folder>   # the checks, by hand
 ```
 
-Same app, same grant: the gate (`scripts/sponsor-page-gate.sh`, copied to
-`~/.local/state/daydag`) opens the app with `--sponsor-page`, and `morning.sh`
-hands that to `scripts/sponsor-page.sh`. Slots run every 30 minutes from 07:13
-to 12:43, every day; a finished run (prepped, staged, or no 1:1 tomorrow) writes
-`runs/sponsor-page-<call day>.done` and the rest of the day stands down, and a
-failed run is retried up to three times. The gate stands down while the
-checked-out branch has no `scripts/sponsor-page.sh`. The run's allowlist:
-read-only connectors, the Docs connector's `update` (never `batch`, so it cannot
-create a doc), and one Slack write that the prompt restricts to your DM. By
-hand any day: `/sponsor-one-pager`. Log: `runs/sponsor-page-<call day>.log`.
+It reuses "DayDAG Morning.app" and its grant: the gate
+(`scripts/sponsor-page-gate.sh`, copied to `~/.local/state/daydag`) opens the app
+with `--sponsor-page`, and `morning.sh` hands that to `scripts/sponsor-page.sh`.
+Slots run every 30 minutes from 07:13 to 12:43, on weekdays; a finished run writes
+`runs/sponsor-page-<run day>.done` and the rest of the day stands down, and a failed
+run is retried up to three times. The gate stands down while the checked-out branch
+has no `scripts/sponsor-page.sh`. The run's allowlist: read-only connectors, the
+`Agent` tool for the fact-checkers, `site-check.sh`, edits inside the day's build
+folder and any build waiting for your answer only, `publish_files`, the Docs connector's `update` for the backpocket,
+`create_draft`, and one Slack write that the prompt restricts to your DM. By hand
+any day: `/progress-site`. Log: `runs/sponsor-page-<run day>.log`.
 
 ## Honest status
 
