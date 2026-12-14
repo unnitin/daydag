@@ -300,7 +300,8 @@ It must print `SYNTAX ok`, `EMDASH 0`, `JSERR 0`, `PLACEHOLDERS 0`, `LEADS 0` an
 sentences before publishing, moving detail into the page. `FORMAT` names an inline
 style on a lead or `h1`, and any list or table column whose items end in a mix of
 ways: give every row the same shape (Nitin's formatting calls, 13 Dec 2026, in
-`references/site.md`, Look). A placeholder
+`references/site.md`, Look). After changing a table or list, `site-check.sh phone
+<index.html> <run folder> <view id>...` shows it at 390px. A placeholder
 mismatch (static text in a `data-o` element that the script renders differently) is
 fixed with `site-check.sh sync <index.html> <run folder>`, then `check` again. Look at the screenshot of every
 page you changed; fix any overlap or clipped label. Any `[to fill]` left means the
