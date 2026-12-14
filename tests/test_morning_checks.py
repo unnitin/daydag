@@ -68,6 +68,9 @@ def _render(identities, folder, closure, **kwargs):
     payloads = {"calendar": [], "slack": [], "gmail": [], "vault": ""}
     if closure is not None:
         payloads["closure"] = closure
+    # The checks run in the assembled brief; the DM no longer carries chase
+    # rows (budget.for_the_dm), so read the whole render.
+    kwargs.setdefault("full", True)
     return run.render(
         "morning", now=NOW, identities=identities, payloads=payloads, state=folder, **kwargs
     )
@@ -269,8 +272,9 @@ def test_a_closure_payload_that_is_not_a_mapping_reads_nothing(tmp_path):
     )
 
 
-def test_the_mark_survives_a_fitted_morning(tmp_path):
-    """A fitted morning clips each row's words from the end; the mark leads."""
+def test_the_mark_leads_the_row_and_the_dm_carries_no_chase_row(tmp_path):
+    """The verdict leads its row in the whole render; the DM leaves the chase
+    list out entirely (budget.for_the_dm, 2026-12-14), however long it is."""
     long = "the silver-layer backfill window for the label-engine migration and who signs off " * 2
     filler = "".join(
         f"- vp-ai · filler {i} {'words ' * 40}· [slack]({_slack('CPOD000009', stamp)})\n"
@@ -281,13 +285,14 @@ def test_the_mark_survives_a_fitted_morning(tmp_path):
     closure = {
         ANSWERED: [_reply("UENG20001", "1757000100.000100", "signed off", permalink=CLOSING)]
     }
-    text = _render(identities, folder, closure)
-    head = text.split("\n\n--- thread ---", 1)[0]
+    whole = _render(identities, folder, closure)
+    dm = _render(identities, folder, closure, full=False)
 
-    assert len(head) <= budget.PUSH_BUDGET, "this morning is fitted"
-    assert _line(head, "silver-layer").startswith(
+    assert _line(whole, "silver-layer").startswith(
         '- ✓ looks answered, strike it? "signed off" - eng-2'
-    ), "the mark and the quote survive the clip"
+    ), "the mark and the quote lead the row"
+    assert "silver-layer" not in dm and "owed to you" not in dm
+    assert "--- thread ---" not in dm, "nothing left to send on to a reply"
 
 
 # --------------------------------------------------------------------------
@@ -346,7 +351,9 @@ def test_evidence_reaches_back_at_most_two_weeks(tmp_path):
 def _evidenced(tmp_path, **payloads):
     identities, folder = _vault(tmp_path, NOTED)
     full = {"calendar": [], "slack": [], "gmail": [], "vault": "", "closure": {}, **payloads}
-    return run.render("morning", now=NOW, identities=identities, payloads=full, state=folder)
+    return run.render(
+        "morning", now=NOW, identities=identities, payloads=full, state=folder, full=True
+    )
 
 
 def test_his_message_about_his_own_row_is_discussed_with_its_quote(tmp_path):
@@ -425,10 +432,14 @@ def test_a_read_thread_outranks_word_evidence(tmp_path):
         "closure": {UNREAD: []},
         "morning_to_him": [in_thread],
     }
-    text = run.render("morning", now=NOW, identities=identities, payloads=payloads, state=folder)
+    text = run.render(
+        "morning", now=NOW, identities=identities, payloads=payloads, state=folder, full=True
+    )
     assert _line(text, "the compute plan") == f"- vp-data · the compute plan ({UNREAD})"
     unread = {**payloads, "closure": {}}
-    text = run.render("morning", now=NOW, identities=identities, payloads=unread, state=folder)
+    text = run.render(
+        "morning", now=NOW, identities=identities, payloads=unread, state=folder, full=True
+    )
     assert _line(text, "the compute plan").startswith("- looks closed, confirm?") or _line(
         text, "the compute plan"
     ).startswith("- discussed since:"), "the message does evidence the row when no thread was read"
@@ -457,7 +468,9 @@ def test_the_meeting_a_row_came_from_is_not_what_it_asks(tmp_path):
         "closure": {},
         "morning_to_him": [about],
     }
-    text = run.render("morning", now=NOW, identities=identities, payloads=payloads, state=folder)
+    text = run.render(
+        "morning", now=NOW, identities=identities, payloads=payloads, state=folder, full=True
+    )
     assert _line(text, "Draft eval results").startswith("- couldn't verify: ")
 
 
