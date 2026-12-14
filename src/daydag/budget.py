@@ -63,7 +63,9 @@ from typing import Any
 from daydag import recipes
 from daydag.brief import (
     NOT_SHOWN,
+    NOTES_LANDED,
     UNSOURCED,
+    WARN,
     Brief,
     Section,
     clip_line,
@@ -74,6 +76,7 @@ from daydag.brief import (
 
 __all__ = [
     "CAPS",
+    "DM_SECTIONS",
     "ITEM_CAP",
     "PUSH_BUDGET",
     "SHRINK_ORDER",
@@ -83,6 +86,7 @@ __all__ = [
     "Cut",
     "Fitted",
     "fit_morning",
+    "for_the_dm",
     "split_parts",
 ]
 
@@ -144,6 +148,16 @@ _STILL_AT = {
     "shipping": "the repos' own history still has them",
     "gave-up": "named in a later brief",
 }
+
+#: What the morning DM is FOR (his call, 2026-12-14): what needs him today that
+#: he would otherwise miss. A line earns its place only if he would do something
+#: differently after reading it - a clash to settle, someone's words addressed to
+#: him overnight, a 🔴 of the week - or if the brief cannot do its job (no weekly
+#: note). Three weeks of DMs said the rest went unread: the same three chase rows
+#: every day since 24 Nov, a count of watch items, 46-135 commits, and 50+
+#: meetings with no notes. Those still live where they did (`State.md`, `chase`,
+#: "what shipped", the ledger); `--full` in a terminal still prints all of it.
+DM_SECTIONS = ("no-note", "meetings", "note", "overnight")
 
 #: The order the fitted DM reads in. A section the brief did not produce is skipped.
 _ORDER = (
@@ -424,6 +438,57 @@ def _thread(threaded: Mapping[str, list[str]], budget: int) -> tuple[str, int, d
             break  # only headings and count lines remain
     said = len(kept.get("gave-up", ()))
     return render(), said, {key: count for key, count in dropped.items() if count}
+
+
+def _clash_rows(assembled: Brief) -> tuple[str, ...]:
+    """The day's pile-ups of meetings he accepted or owns, one line each.
+
+    The calendar already shows him the day; what it does not ask him is which
+    of two meetings he is in. An invite he has not answered never joins a
+    pile-up (#189), and its count line is left out with the rest of the list.
+    """
+    rows = packed_meeting_rows(assembled.events, assembled.day)
+    # A pile-up is the row that starts with the warning; a plain packed row
+    # also holds several meetings, ones that clash with nothing.
+    return tuple(row.line for row in rows if row.line.startswith(f"- {WARN} ") and row.members)
+
+
+def _addressed_to_him(line: str) -> bool:
+    """Someone's words, quoted: a mention he may owe a reply to.
+
+    Not a Gemini note landing (the ledger takes it, nothing for him to do), and
+    not a message with no words in it - on 14 Dec that was the Claude app's own
+    post, rendered as a bare name and a link.
+    """
+    return ': "' in line and not line.startswith(f"- {NOTES_LANDED}")
+
+
+def for_the_dm(assembled: Brief) -> Brief:
+    """The brief cut to what the DM is for (`DM_SECTIONS`), before it is fitted.
+
+    Meetings become the clashes alone, overnight the Slack mentions alone; a
+    section left with no lines is omitted, like every empty section. The
+    header still counts the whole day. ``events`` is cleared so the fit cannot
+    repack the full meeting list back in.
+    """
+    kept: list[Section] = []
+    for section in assembled.sections:
+        if section.key not in DM_SECTIONS:
+            continue
+        if section.key == "meetings":
+            clashes = _clash_rows(assembled)
+            section = Section(f"to settle today ({len(clashes)})", clashes, key="meetings")
+        elif section.key == "overnight":
+            asks = tuple(line for line in section.lines if _addressed_to_him(line))
+            section = Section(f"overnight ({len(asks)})", asks, key="overnight")
+        if section.lines:
+            kept.append(section)
+    return Brief(
+        day=assembled.day,
+        header=assembled.header,
+        sections=tuple(kept),
+        unreachable=assembled.unreachable,
+    )
 
 
 def fit_morning(
