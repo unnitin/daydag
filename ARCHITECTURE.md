@@ -165,7 +165,8 @@ Create Music Group/
     Decisions.md       # pending decisions; Nitin answers in place              (both write it)
     Watchlist.md       # repos · Jira projects · channels · prep rules           (config; Nitin's, agent proposes)
     Style.md           # what feedback taught, one rule per row with scope and lifetime (Nitin's; agent appends `inferred` rows)
-    Proposals/         # proposed diffs awaiting a yes, one file each            (agent-written, deleted on apply)
+    Proposals/         # proposed diffs and drafts awaiting a yes, one subfolder per kind (README.md in it names each
+                       #   and its writer): workstreams/ progress-tab/ weekly-notes/ ingest/ drafts/ progress-site/ team-practices/
     Archive/           # pre-cutover snapshots of anything DayDAG took custody of
   Fact Base/           # unchanged — Nitin's, plus Workstreams (see custody, below)
   Weekly Notes/        # unchanged — weekly-planning's

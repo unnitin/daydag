@@ -7,6 +7,9 @@ daydag:
   writes:
     - drive:${GDOC_GOALS_PRIORITIES}#progress
     - gmail:draft-highlights
+    # The paste-ready Progress tab, one file per version. A sub-id of daily-loops'
+    # `vault:DayDAG/Proposals/` folder, so its own artifact with its own writer.
+    - vault:DayDAG/Proposals/progress-tab/
   reads: [drive, obsidian, slack, gmail]
   consumes: [evidence.pulse, evidence.slack]
   emits: [progress.weekly]
@@ -36,7 +39,7 @@ In Claude Code, from the daydag repo: `.venv/bin/python -m daydag.repos sync --l
   - **Priorities tab** (`v0XXXXX`, e.g. `v021726`) — the stated goals. The stable spine. Don't edit unless asked.
   - **Progress tab** (`v0XXXXX`) — the report; this is what gets updated each week (one new dated version per week, e.g. `v053026`, `v060526`, …).
 - Fetch the live doc with `Google Drive:read_file_content` (fileId above). **Always pull it fresh** — the Progress tab is edited directly between runs (tightened wording, marked done, corrected facts). Never report from a prior draft or from memory; pick up those tweaks.
-- Editing the doc: a clean tab rewrite is messy for tabbed docs. In practice, **produce the updated Progress-tab markdown and present it for paste**, unless explicitly asked to write back. Confirm the write path the first time each cycle.
+- Editing the doc: a clean tab rewrite is messy for tabbed docs. In practice, **produce the updated Progress-tab markdown and present it for paste**, unless explicitly asked to write back. Where the vault is writable, keep that copy as `DayDAG/Proposals/progress-tab/YYYY-MM-DD-progress-tab-v<MMDDYY>.md` (never loose in `Proposals/`). Confirm the write path the first time each cycle.
 
 ---
 
