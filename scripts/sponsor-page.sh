@@ -13,7 +13,8 @@
 #                                              # asked yesterday, draft the email if offline; (B) is
 #                                              # there a meeting w/ the Sponsor two working days out,
 #                                              # declined or not, or the 1:1's cadence day? build,
-#                                              # publish the small changes while private, DM the big ones
+#                                              # check and stage it, DM the big ones. Never publishes:
+#                                              # `claude -p` has no artifact tools, so a session does
 #   DAYDAG_POST=no scripts/sponsor-page.sh     # dry run: finds the call and lists what would change; writes nothing
 #   DAYDAG_SPONSOR_DAY=2026-12-31 scripts/sponsor-page.sh
 #                                              # prep for that day's call instead of two working days out
@@ -101,11 +102,14 @@ fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 # Reads, the fact-check agents, and the writes the prompt allows: edits to the
-# staged build only, the publish (which the skill allows only while the site is
-# private to him), the backpocket through the Docs connector's `update` (never
-# `batch`, which can create a doc), one Gmail draft, and one Slack message that
-# the prompt restricts to his DM. Each repo script is allowed by its relative and
-# its absolute path.
+# staged build only, the backpocket through the Docs connector's `update` (never
+# `batch`, which can create a doc), and one Slack message that the prompt
+# restricts to his DM. No tool of the claude-artifacts server: those come
+# from the interactive client, not from `claude mcp`, so a headless run has none,
+# and publishing belongs to a session ("publish the site"). No Gmail draft either:
+# the session drafts it when it publishes, so it matches what is live.
+# tests/test_sponsor_page.py fails if either comes back. Each repo script is
+# allowed by its relative and its absolute path.
 REPO="$PWD"
 both() { local runner="$1" rel="$2"; print -rl -- "Bash($runner $rel:*)" "Bash($runner $REPO/$rel:*)"; }
 allowed=(
@@ -117,7 +121,6 @@ allowed=(
   ${(f)"$(both zsh $CHECK)"}
   mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Calendar__get_event
   mcp__claude_ai_Gmail__search_threads mcp__claude_ai_Gmail__get_thread mcp__claude_ai_Gmail__get_message
-  mcp__claude_ai_Gmail__list_drafts
   mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_thread
   mcp__claude_ai_Slack__slack_read_channel mcp__claude_ai_Slack__slack_read_user_profile
   mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql mcp__claude_ai_Atlassian__getJiraIssue
@@ -128,23 +131,21 @@ allowed=(
   mcp__claude_ai_Notion__notion-search mcp__claude_ai_Notion__notion-fetch
   mcp__claude_ai_Notion__notion-query-meeting-notes
   mcp__claude_ai_Claude_Docs__guide mcp__claude_ai_Claude_Docs__read
-  mcp__claude-artifacts__get_artifact mcp__claude-artifacts__read_comments
   mcp__elastic__platform_core_execute_esql mcp__elastic__observability_get_services
 )
 if [[ "$POST" == "yes" ]]; then
   allowed+=(
     "Edit(~/.local/state/daydag/runs/site-$DAY/**)" "Write(~/.local/state/daydag/runs/site-$DAY/**)"
-    mcp__claude-artifacts__publish_files
-    mcp__claude_ai_Claude_Docs__update mcp__claude_ai_Gmail__create_draft mcp__claude_ai_Slack__slack_send_message
+    mcp__claude_ai_Claude_Docs__update mcp__claude_ai_Slack__slack_send_message
   )
   for w in "${waiting[@]}"; do
     allowed+=("Edit(~/.local/state/daydag/runs/${w:t}/**)" "Write(~/.local/state/daydag/runs/${w:t}/**)")
   done
-  DELIVER_A="For each build waiting below: read proposals.md (its first line is the branch and the call), then read the DM thread recorded in its dm.txt (slack_read_thread, that channel and ts) for the principal's reply - 'go 1 3', 'go all' or 'no'. Stage the source afresh into that build's folder ('zsh $CHECK stage $SITE_DIR/index.html <folder>'), apply only the items he approved, check, publish and promote as in part B. No reply: apply nothing and say so. Offline branch: create the Gmail draft now (step 7). Post one DM (step 8, the answer form), then Write <folder>/proposals.done listing the items applied."
-  DELIVER_B="Run steps 1 to 8 as the skill says. Build only in $BUILD: first run 'zsh $CHECK stage $SITE_DIR/index.html $BUILD', edit $BUILD/index.html, check it with 'zsh $CHECK check $BUILD/index.html $BUILD'. Apply the small changes only (step 4). Write every big change to $BUILD/proposals.md, numbered, each as before -> after with its source, under a first line naming the branch and the call; never apply one. Fact-check with four fresh general-purpose agents per references/fact-check.md (the fourth reviews as the Sponsor from $SITE_DIR/sponsor-persona.md), then one new agent for the fixes. New lines for the persona go to $BUILD/persona-additions.md, never into $SITE_DIR. Publish $BUILD/publish/index.html only if get_artifact says read is owner and no 'wrong' is open; after a publish run 'zsh $CHECK promote $BUILD/index.html $SITE_DIR/index.html'. Otherwise publish nothing and list the staged changes in the DM. Offline branch: with no big change, create the one Gmail draft to the Sponsor now and never send it; with big changes, the draft waits for tomorrow's run and his answer. Edit the backpocket in place. Post per step 8 to the principal's DM only - the Slack channel id is $PRINCIPAL - and nowhere else; then Write the message's channel and ts to $BUILD/dm.txt. Create no docs."
+  DELIVER_A="For each build waiting below: read proposals.md (its first line is the branch and the call), then read the DM thread recorded in its dm.txt (slack_read_thread, that channel and ts) for the principal's reply - 'go 1 3', 'go all' or 'no'. Apply only the items he approved to that folder's index.html (it already holds the small changes; never re-stage it, and leave index.orig.html alone: it is the session's base for the diff), check it with 'zsh $CHECK check <folder>/index.html <folder>', and rewrite <folder>/ready.txt to list what is in. No reply: apply nothing and say so. Publish nothing and draft nothing: the session that publishes does both. Post one DM (step 8, the answer form), then Write <folder>/proposals.done listing the items applied."
+  DELIVER_B="Run steps 1 to 8 as the skill says. Build only in $BUILD: first run 'zsh $CHECK stage $SITE_DIR/index.html $BUILD', edit $BUILD/index.html, check it with 'zsh $CHECK check $BUILD/index.html $BUILD'. Apply the small changes only (step 4). Write every big change to $BUILD/proposals.md, numbered, each as before -> after with its source, under a first line naming the branch and the call; never apply one. Fact-check with four fresh general-purpose agents per references/fact-check.md (the fourth reviews as the Sponsor from $SITE_DIR/sponsor-persona.md), then one new agent for the fixes. New lines for the persona go to $BUILD/persona-additions.md, never into $SITE_DIR. Skip step 2's items 1 and 2 (the artifact tools are not here) and say so in the run log. Publish nothing and promote nothing. When the checks pass and no 'wrong' is open, Write $BUILD/ready.txt: the call and its branch, the small changes applied, the big changes asked about. Offline branch: draft no email; the DM says the session that publishes drafts it. The DM ends 'to publish: open claude in daydag, say publish the site'. Edit the backpocket in place. Post per step 8 to the principal's DM only - the Slack channel id is $PRINCIPAL - and nowhere else; then Write the message's channel and ts to $BUILD/dm.txt. Create no docs."
 else
-  DELIVER_A="DRY RUN: for each build waiting below, read its proposals.md and dm.txt and the DM thread, and print what you would apply and whether you would draft the email. Write, publish, draft and post nothing."
-  DELIVER_B="DRY RUN: run steps 1 to 4 only: write nothing, publish nothing, draft nothing, post nothing. Print the trigger (which meeting, its guests, or the cadence day), the branch with each side's responseStatus, the small changes you would publish, the big changes you would ask about, numbered, and the DM you would have posted."
+  DELIVER_A="DRY RUN: for each build waiting below, read its proposals.md and dm.txt and the DM thread, and print what you would apply. Write and post nothing."
+  DELIVER_B="DRY RUN: run steps 1 to 4 only: write nothing, post nothing. Print the trigger (which meeting, its guests, or the cadence day), the branch with each side's responseStatus, the small changes you would stage, the big changes you would ask about, numbered, and the DM you would have posted."
 fi
 if (( ${#waiting} )); then
   WAITING="Builds waiting for his answer: ${(j:, :)waiting}."
@@ -158,9 +159,9 @@ A. Answers. $WAITING $DELIVER_A
 B. The call day is $DAY, two working days ahead. Query the calendar for that one day only, and keep events the principal declined (step 1). It triggers a build when it holds an instance of the 1:1 series, or any meeting of five guests or fewer with both the principal and the Sponsor, or when it is the 1:1 series' cadence day (its last instance + 14 days) with no instance on it. Nothing triggers, or $BUILD already holds a dm.txt: print the RESULT line for part B and stop.
 The website artifact: $SITE. Its source: $SITE_DIR/index.html (read only; builds happen in the run folders). The backpocket: $BACKPOCKET.
 $DELIVER_B
-Never send anything to anyone but the principal's own DM: the email stays a draft. Never ask a question: what needs him goes under 'needs you'. Never share the site or the backpocket.
+Never send anything to anyone but the principal's own DM. Never publish the site. Never ask a question: what needs him goes under 'needs you'. Never share the site or the backpocket.
 Headless, nobody can approve a command, so: one command per Bash call, with literal paths; no shell variables, \$(...), loops, ';', '&&' or pipes. Read files with Read, not cat.
-End with exactly one line, the last of your output, starting 'RESULT: ' and then the parts joined by ' + ': part A one of 'no answers waiting' | 'answers applied for <call day>' | 'offline: email drafted for <call day>'; part B one of 'nothing on $DAY' | 'site built for $DAY, <n> big changes asked' | 'offline: email drafted for $DAY' | 'dry run'. Or 'failed: <part, step and why>'."
+End with exactly one line, the last of your output, starting 'RESULT: ' and then the parts joined by ' + ': part A one of 'no answers waiting' | 'answers staged for <call day>, ready to publish'; part B one of 'nothing on $DAY' | 'site staged for $DAY, <n> big changes asked' | 'dry run'. Or 'failed: <part, step and why>'."
 
 if [[ -n "${DAYDAG_SHOW_ALLOWED:-}" ]]; then print -rl -- "${allowed[@]}"; exit 0; fi   # debug: the allowlist this run would get
 rc=0

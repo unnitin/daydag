@@ -142,6 +142,6 @@ Hand these to every brief, and check them while building. Each one shipped once.
    site keeps the last agreed value.
 4. `unsupported` gets its source added, or the figure comes out, or it becomes a
    bracketed placeholder.
-5. **Publish gate:** no `wrong` open. Unattended, one open `wrong` stops the publish;
-   the DM names it.
+5. **Publish gate:** no `wrong` open. Unattended, one open `wrong` keeps the build
+   from `ready.txt`, so no session publishes it; the DM names it.
 6. Record the counts in the backpocket's run log: checked, clean, fixed, open.

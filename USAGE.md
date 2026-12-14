@@ -397,16 +397,24 @@ fewer with both of you. It also triggers on the 1:1's two-week cadence day when 
 series has no instance there, so the update goes out every two weeks regardless.
 Nothing: the run stops after that one read and posts nothing. Otherwise it builds the
 next version of the site on a staged copy (`runs/site-<call day>/`), checks it, has
-four fresh agents fact-check it (the fourth reads it as the Sponsor), and publishes
-the **small changes** (counts, dates, new evidence, sources) only while the site is
-private to you. **Big changes** (a headline figure moving more than 10%, a new risk,
-a goal or date changing, a lever added or dropped, anything structural) are not
-applied: the DM lists them numbered and you reply in its thread `go 1 3`, `go all`
-or `no`. The next morning's run reads your reply, applies what you approved and
-publishes. When the meeting is not happening (you or the Sponsor declined, it was
-cancelled, or it is a cadence day with no meeting), the run also writes one **Gmail
-draft** to the Sponsor, after your answer so it matches the site, and the DM says to
-review the site before you send it. It is never sent for you.
+four fresh agents fact-check it (the fourth reads it as the Sponsor), and applies
+the **small changes** (counts, dates, new evidence, sources) to that staged copy.
+**Big changes** (a headline figure moving more than 10%, a new risk, a goal or date
+changing, a lever added or dropped, anything structural) are not applied: the DM
+lists them numbered and you reply in its thread `go 1 3`, `go all` or `no`. The next
+morning's run reads your reply and applies what you approved to the staged copy.
+
+**The unattended run never publishes.** The artifact tools come from the interactive
+client, so `claude -p` cannot see who can open the site or publish it; the runner's
+allowlist holds none of them, and `tests/test_sponsor_page.py` keeps it that way.
+To publish, open Claude in this repo and say **"publish the site"**: the session
+takes the newest staged build marked `ready.txt`, applies any answer still waiting,
+carries in anything you changed in the source since the build, checks the live
+version and the site's comments, publishes, and promotes the build over the
+source. When the meeting is not happening (you or the Sponsor declined, it was
+cancelled, or it is a cadence day with no meeting), that session also writes one
+**Gmail draft** to the Sponsor, so it matches what is live. It is never sent for you.
+Skip the session and readers keep the last published version.
 
 ```sh
 scripts/install-sponsor-page.sh             # install (after install-morning.sh) and probe
@@ -425,8 +433,9 @@ Slots run every 30 minutes from 07:13 to 12:43, on weekdays; a finished run writ
 run is retried up to three times. The gate stands down while the checked-out branch
 has no `scripts/sponsor-page.sh`. The run's allowlist: read-only connectors, the
 `Agent` tool for the fact-checkers, `site-check.sh`, edits inside the day's build
-folder and any build waiting for your answer only, `publish_files`, the Docs connector's `update` for the backpocket,
-`create_draft`, and one Slack write that the prompt restricts to your DM. By hand
+folder and any build waiting for your answer only, the Docs connector's `update` for the backpocket,
+and one Slack write that the prompt restricts to your DM. No artifact tool and no
+`create_draft`: publishing and the email belong to the session. By hand
 any day: `/progress-site`. Log: `runs/sponsor-page-<run day>.log`.
 
 ## Honest status
