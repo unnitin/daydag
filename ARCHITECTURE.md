@@ -224,7 +224,7 @@ session, which is what makes scheduling a design question rather than a crontab.
 | Fri 13:00 | weekly planning + progress | existing routine |
 | weekly | VP feedback scan | existing routine — **fed, never absorbed** |
 | Sun 17:25 → 17:30 | pulse → week-ahead | DayDAG |
-| Sat 07:13 (Sun catch-up), only when a Sponsor 1:1 falls in the coming week | progress deck refresh: next version, pre-read copy (never sent), DM with changes and talking points | `progress-deck` - runs today, see USAGE "The weekend progress deck" |
+| weekdays 07:13, builds two working days before any meeting of five or fewer w/ the Sponsor (declined or cancelled ones included) or on the 1:1's two-week cadence; applies his go on big changes the next morning | progress website and backpocket refresh: each area's goal, the team's progress and his own contribution over the last two weeks, Gantts from live sources, the pyramid summary, the business plan, talking points, feedback questions; built on a staged copy, fact-checked by fresh agents, published only while the site is private; a Gmail draft to the Sponsor when the call is off; DM | `progress-site` - runs today, see USAGE "The day-before progress site" (the weekend deck refresh and the Claude Doc version it replaced are retired) |
 
 Five DayDAG schedules, not six: the pulse is a pre-step of three of them.
 

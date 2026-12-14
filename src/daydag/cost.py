@@ -5,6 +5,12 @@ USING IT
     #   -> the GCP billing export by service, base window against recent window,
     #      as a monthly pace, with weekdays and weekends apart. `--by project`
     #      or `--by sku` splits it differently.
+    python -m daydag.cost bill
+    #   -> the GCP bill by line (the cost deck's: Databricks, BigQuery queries and
+    #      reserved capacity, AlloyDB, Storage, Compute, AI models, the rest),
+    #      the last five invoice months, then the latest whole week as a
+    #      monthly pace and its change on the last month. The deck's
+    #      month-by-month table comes from here, so it never carries an old week.
     python -m daydag.cost databricks --by pipeline --recent 2026-11-07:2026-11-10
     #   -> Databricks `system.billing.usage` at list price, split by product,
     #      sku, workspace, pipeline, warehouse, job or cluster (names joined in).
@@ -103,8 +109,30 @@ DATABRICKS_BY: dict[str, tuple[str, tuple[str, str, str] | None]] = {
     ),
 }
 
+#: The cost deck's lines: each service a lever acts on, BigQuery's reserved
+#: capacity apart from its queries, the AI models together, the rest as one.
+GCP_LINES = (
+    "CASE\n"
+    "    WHEN service.description = 'Databricks' THEN 'Databricks'\n"
+    "    WHEN service.description = 'BigQuery Reservation API' THEN 'BigQuery: reserved capacity'\n"
+    "    WHEN STARTS_WITH(service.description, 'BigQuery') THEN 'BigQuery: queries'\n"
+    "    WHEN service.description = 'AlloyDB' THEN 'AlloyDB'\n"
+    "    WHEN service.description = 'Cloud Storage' THEN 'Cloud Storage'\n"
+    "    WHEN service.description IN ('Compute Engine', 'Kubernetes Engine')\n"
+    "      THEN 'Compute Engine'\n"
+    "    WHEN service.description = 'Vertex AI'\n"
+    "      OR REGEXP_CONTAINS(LOWER(service.description), r'claude|anthropic|gemini')\n"
+    "      THEN 'AI models'\n"
+    "    ELSE 'Everything else'\n"
+    "  END"
+)
+
+#: The line that collects what no other line names; it renders last.
+REST_LINE = "Everything else"
+
 #: GCP export splits.
 GCP_BY: dict[str, str] = {
+    "line": GCP_LINES,
     "service": "service.description",
     "project": "project.id",
     "sku": "CONCAT(service.description, ' / ', sku.description)",
@@ -439,6 +467,97 @@ def render_movers(
     return "\n".join(out)
 
 
+def months_before(recent: Window, n: int) -> list[str]:
+    """The `n` invoice months before the month the day after `recent` falls in.
+
+    A week ending on the last day of a month lists that month; any other week
+    lists only the months before its own, so a month is never a partial one.
+
+    >>> months_before(Window.parse("2026-12-01:2026-12-07"), 3)
+    ['202609', '202610', '202611']
+    >>> months_before(Window.parse("2026-11-24:2026-11-30"), 2)
+    ['202610', '202611']
+    """
+    if n < 1:
+        raise ValueError("--months must be at least 1")
+    nxt = recent.end + timedelta(days=1)
+    y, m = nxt.year, nxt.month
+    out = []
+    for _ in range(n):
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+        out.append(f"{y}{m:02d}")
+    return out[::-1]
+
+
+def bill_months(records: Iterable[Sequence[object]]) -> dict[str, dict[str, float]]:
+    """`[month, line, usd]` rows into {month: {line: usd}}."""
+    out: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for month, line, usd in records:
+        out[str(month)][str(line or "(none)")] += float(usd or 0)  # type: ignore[arg-type]
+    return {m: dict(v) for m, v in out.items()}
+
+
+def render_bill(
+    months: dict[str, dict[str, float]],
+    recent: Pace,
+    *,
+    order: Sequence[str],
+    basis: str,
+    top: int = 10,
+    notes: Sequence[str] = (),
+) -> str:
+    """Each invoice month by line, then the recent window as a monthly pace, and its change.
+
+    `order` lists the months to show, oldest first; one with no rows shows $0.
+    The rest line renders last, whatever its size.
+    """
+    last = months.get(order[-1], {})
+    lines = sorted(
+        set().union(*(months.get(m, {}) for m in order), recent.by_line),
+        key=lambda k: (k == REST_LINE, -last.get(k, 0.0), -recent.by_line.get(k, 0.0)),
+    )
+    shown, rest = lines[:top], lines[top:]
+    names = [date(int(m[:4]), int(m[4:]), 1).strftime("%b %Y") for m in order]
+    pace_col, change_col = f"pace {recent.window.label()}", f"vs {names[-1][:3]}"
+    heads = [*names, pace_col, change_col]
+    ws = [max(11, len(h) + 2) for h in heads]
+    out = [
+        basis,
+        "",
+        f"{'$ a month':<34}" + "".join(f"{h:>{w}}" for h, w in zip(heads, ws, strict=True)),
+    ]
+
+    def row(name: str, keys: Sequence[str]) -> str:
+        vals = [sum(months.get(m, {}).get(k, 0.0) for k in keys) for m in order]
+        now = sum(recent.by_line.get(k, 0.0) for k in keys) * DAYS_PER_MONTH
+        delta = money(now - vals[-1])
+        cells = [*map(money, vals), money(now), delta if delta.startswith("-") else "+" + delta]
+        return f"{name[:34]:<34}" + "".join(f"{c:>{w}}" for c, w in zip(cells, ws, strict=True))
+
+    out += [row(k, [k]) for k in shown]
+    if rest:
+        out.append(row(f"{len(rest)} more lines", rest))
+    out.append(row("TOTAL", lines))
+    out.append("")
+    seen = f"recent: {len(recent.days_seen)} of {recent.window.days()} days with data"
+    if recent.missing:
+        seen += f" ({recent.missing} missing - the pace averages the days present)"
+    out.append(seen)
+    if recent.weekday is not None and recent.weekend is not None:
+        out.append(
+            f"  weekdays {money(recent.weekday * DAYS_PER_MONTH)}, weekends "
+            f"{money(recent.weekend * DAYS_PER_MONTH)}, week-shaped (5+2) "
+            f"{money(recent.week_shaped * DAYS_PER_MONTH)} a month"
+        )
+    out.extend(f"  one-off out: {o.day} {money(o.usd)} - {o.why}" for o in recent.excluded)
+    out.extend(notes)
+    out.append(
+        f"A month column is the invoice month; the pace is {DAYS_PER_MONTH} x the average day, "
+        f"local days. The latest month can still pick up late charges."
+    )
+    return "\n".join(out)
+
+
 # --------------------------------------------------------------------------- SQL
 
 
@@ -498,10 +617,37 @@ def databricks_sql(
     )
 
 
+def gcp_usd(net: float | None = None) -> str:
+    """The export's amount: `cost`, or with `net` (the reseller discount) what is paid.
+
+    Net is Google's own services after their credits and the discount, the
+    marketplace after its credits, and Databricks at cost: a commit draw shows
+    as cost with an equal credit, and the draw is spend, not a saving.
+    """
+    if net is None:
+        return "cost"
+    if not 0 <= net < 0.5:
+        raise ValueError(f"--net {net} is a discount: a fraction, such as 0.04")
+    credits = "IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)"
+    return (
+        "CASE WHEN service.description = 'Databricks' THEN cost\n"
+        "    WHEN IFNULL(seller_name, '') IN ('', 'Google')\n"
+        f"      THEN (cost + {credits}) * {1 - net:.4f}\n"
+        f"    ELSE cost + {credits} END"
+    )
+
+
 def gcp_sql(
-    table: str, start: date, end: date, *, by: str, tz: str, only: str | None = None
+    table: str,
+    start: date,
+    end: date,
+    *,
+    by: str,
+    tz: str,
+    only: str | None = None,
+    net: float | None = None,
 ) -> str:
-    """Daily `cost` from the GCP billing export, split `by`, subscription SKUs left out."""
+    """Daily `cost` (or `net`) from the GCP billing export, split `by`, subscription SKUs out."""
     if not _TABLE.match(table):
         raise ValueError("the export table must be project.dataset.table")
     ZoneInfo(tz)  # raises on a bad zone
@@ -515,8 +661,35 @@ def gcp_sql(
     if only is not None:
         where += f"\n  AND {column} = '{_check_match(only)}'"
     return (
-        f"SELECT CAST({day} AS STRING) AS day, {column} AS line, ROUND(SUM(cost), 2) AS usd\n"
+        f"SELECT CAST({day} AS STRING) AS day, {column} AS line,\n"
+        f"  ROUND(SUM({gcp_usd(net)}), 2) AS usd\n"
         f"FROM `{table}`\nWHERE {where}\nGROUP BY 1, 2"
+    )
+
+
+_MONTH = re.compile(r"^\d{4}(0[1-9]|1[0-2])$")
+
+
+def gcp_months_sql(table: str, first: str, last: str, *, by: str, net: float | None = None) -> str:
+    """`cost` by invoice month (`YYYYMM`) from the GCP billing export, split `by`.
+
+    The invoice month is what Google bills, so a month here matches the
+    invoice's usage, before credits and discount; subscription SKUs left out.
+    """
+    if not _TABLE.match(table):
+        raise ValueError("the export table must be project.dataset.table")
+    for m in (first, last):
+        if not _MONTH.match(m):
+            raise ValueError(f"invoice month {m!r} must be YYYYMM")
+    start = date(int(first[:4]), int(first[4:]), 1)
+    return (
+        f"SELECT invoice.month AS month, {GCP_BY[by]} AS line,\n"
+        f"  ROUND(SUM({gcp_usd(net)}), 2) AS usd\n"
+        f"FROM `{table}`\n"
+        f"WHERE DATE(_PARTITIONTIME) >= DATE_SUB(DATE '{start}', INTERVAL 5 DAY)\n"
+        f"  AND invoice.month BETWEEN '{first}' AND '{last}'\n"
+        "  AND NOT LOWER(sku.description) LIKE '%subscription%'\n"
+        "GROUP BY 1, 2"
     )
 
 
@@ -743,7 +916,13 @@ DATABRICKS_BASIS = "Databricks system.billing.usage at list price, UTC days"
 SOURCE_NAMES = {"databricks": "the Databricks billing tables", "gcp": "the GCP billing export"}
 
 
-def _gcp_basis(tz: str) -> str:
+def _gcp_basis(tz: str, net: float | None = None) -> str:
+    if net is not None:
+        return (
+            f"GCP billing export, net: Google services after credits and a {net:.0%} "
+            "reseller discount, marketplace after credits, Databricks at cost (a commit "
+            f"draw is spend), {tz} days, subscription SKUs out"
+        )
     return (
         "GCP billing export, `cost` before credits and reseller discount, "
         f"{tz} days, subscription SKUs out"
@@ -760,6 +939,7 @@ class _Source:
     sql: Callable[..., str]
     run: Callable[[str], list[list]]
     fresh_sql: Callable[[], str]
+    months_sql: Callable[..., str] | None = None
 
 
 def _source(name: str, ids: Identities) -> _Source:
@@ -780,11 +960,14 @@ def _source(name: str, ids: Identities) -> _Source:
         name=name,
         basis=_gcp_basis(local.key),
         days_in=local,
-        sql=lambda s, e, *, by, only=None, with_id=False: gcp_sql(
-            table, s, e, by=by, tz=local.key, only=only
+        sql=lambda s, e, *, by, only=None, with_id=False, net=None: gcp_sql(
+            table, s, e, by=by, tz=local.key, only=only, net=net
         ),
         run=lambda q: run_bigquery(q, project=project),
         fresh_sql=lambda: gcp_fresh_sql(table),
+        months_sql=lambda first, last, *, by, net=None: gcp_months_sql(
+            table, first, last, by=by, net=net
+        ),
     )
 
 
@@ -844,6 +1027,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         p.add_argument("--base", type=Window.parse, help="START:END to compare against")
         p.add_argument("--top", type=int, default=8)
 
+    p = sub.add_parser(
+        "bill", help="GCP by invoice month, then the latest whole week as a monthly pace"
+    )
+    common(p, "gcp")
+    p.add_argument("--by", choices=sorted(GCP_BY), default="line")
+    p.add_argument("--months", type=int, default=5, help="invoice months to show (default 5)")
+    p.add_argument(
+        "--net",
+        type=float,
+        metavar="DISCOUNT",
+        help="what is paid: credits off, this reseller discount off Google's services (0.04)",
+    )
+    p.add_argument("--recent", type=Window.parse, help="START:END (default: the last 7 whole days)")
+    p.add_argument("--top", type=int, default=10)
+
     p = sub.add_parser("lever", help="one resource before and after its change date")
     common(p, None)
     p.add_argument("--by", required=True)
@@ -858,6 +1056,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--n", type=int, default=10)
 
     args = ap.parse_args(argv)
+    if args.cmd == "bill" and args.months < 1:
+        ap.error("--months must be at least 1")
     if args.cmd in ("lever", "movers"):
         allowed = DATABRICKS_BY if args.source == "databricks" else GCP_BY
         if args.by not in allowed:
@@ -888,6 +1088,42 @@ def main(argv: Sequence[str] | None = None) -> int:
             base_p = pace(rows, base, args.exclude) if base else None
             notes += _unapplied(args.exclude, [now_p, base_p])
             print(render_pace(now_p, base=base_p, basis=src.basis, top=args.top, notes=notes))
+        elif args.cmd == "bill":
+            assert src.months_sql is not None
+            if args.sql:
+                asked = args.recent or Window.ending(guess, 7)
+                order = months_before(asked, args.months)
+                print(src.months_sql(order[0], order[-1], by=args.by, net=args.net) + ";\n")
+                print(src.sql(asked.start, asked.end, by=args.by, net=args.net))
+                return 0
+            # The week first, from the table's own freshness: the months are
+            # the whole ones before it, so neither is ever a partial month.
+            through = _through(src)
+            recent = (
+                _clip(args.recent, through, "recent", notes)
+                if args.recent
+                else Window.ending(through, 7)
+            )
+            order = months_before(recent, args.months)
+            by_month = bill_months(
+                src.run(src.months_sql(order[0], order[-1], by=args.by, net=args.net))
+            )
+            now_p = pace(
+                to_rows(src.run(src.sql(recent.start, recent.end, by=args.by, net=args.net))),
+                recent,
+                args.exclude,
+            )
+            notes += _unapplied(args.exclude, [now_p])
+            print(
+                render_bill(
+                    by_month,
+                    now_p,
+                    order=order,
+                    basis=f"{_gcp_basis(src.days_in.key, args.net)}; months by invoice month",
+                    top=args.top,
+                    notes=notes,
+                )
+            )
         elif args.cmd == "lever":
             span = timedelta(days=args.days)
             sql = src.sql(

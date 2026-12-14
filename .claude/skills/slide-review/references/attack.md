@@ -23,6 +23,10 @@ against any slide whose title states a figure.
 8. Pre-mortem: three reasons it failed six months on; does the deck answer each (§8)?
 9. Reading tests: glance, stop, removal, forwarded slide (§9). Wording (§10).
 10. Status claims verified against the live source that settles them (§11).
+11. A value case: every share names what it covers and who agreed it, a people saving
+    passes the payroll test, every base names its coverage, every asset is valued for
+    every use, every lever's name says what improves, shared foundations are
+    evidenced, and a CFO's standing questions are answered (§12).
 
 ## 1. The audience's first three questions
 
@@ -203,6 +207,12 @@ can see is a blocker for a decision deck and a major finding for an update.
   "intellectually blank" assertion). Name the issues' common point instead.
 - Jargon the audience does not use, and trade terms where a plain word exists (house rule).
 - A reframe in place of a finding ("it's not X, it's Y"). State the finding.
+- A lead that runs past three sentences under a title that already states the claim.
+  Keep the answer, its number and what is not counted; cut the rest (his one-word
+  comment on a business plan lead, 13 Dec 2026: "condense").
+- A name for a scope that is wider or narrower than what it names: "the platform's
+  value" for the value of all of Data & AI; a team's name for a line of work that a
+  different team executes.
 
 ## 11. Verifying status: which source settles which claim
 
@@ -220,6 +230,72 @@ reach one line ("couldn't check Jira: 403"), never a guess.
 
 A status that disagrees with the live source is a finding at the severity of the claim it
 supports. A status you could not verify is listed under Live checks in the report.
+
+## 12. Value cases: what a sceptic asks of a business plan
+
+Learned on the Data & AI business plan, 13 Dec 2026, where the Sponsor-side reader
+asked each of these in one sitting. Run them on any slide or page that puts a value
+on a lever.
+
+- **What does the share cover?** "Self-service takes over 10% of their time" for
+  four teams had no source and named no task. Ask for the tasks, task by task, and
+  test each: is it business as usual (needed with or without the change)? Does
+  another workstream already claim it (pipeline automation, a document intake
+  product)? Who agreed the share? A share without tasks and an owner is an
+  assumption to list, not a saving to price.
+- **Does a whole role leave?** A people saving is EBITDA only when roles leave
+  payroll or are not hired. 10% of 19 roles is 1.9 roles spread across four teams,
+  about half a role each, and banks nothing until someone says how it becomes a
+  role. Ask also whose cost it uses: a team costed at another team's average says so.
+- **What does the base include?** Read it from the source, grouped by account or
+  entity, before accepting that a lever adds scope. A proposal to extend a product to
+  "the other labels" found most of them already inside the advance base; only the
+  labels whose advances sit elsewhere were new. Scope inside the base double counts;
+  scope outside it is a separate lever at its own, usually smaller, lift. And when
+  the value is priced on the whole base but the product is live for part of it, the
+  rollout gap is a risk to name.
+- **What else does the same asset do?** A dataset valued for one use ("pricing
+  acquisitions") usually serves others ("finding the labels to acquire"). Look for
+  the team asking for the other use; a missing use is a missing lever.
+- **What gets better than today?** Read each lever's name alone. A team or product
+  name ("Discovery") answers "who", not "how is it better". The name states the
+  change ("advances that recoup faster"), the product in brackets if needed.
+- **Is it really on the same foundations?** "Runs on the same platform" needs the
+  read and write paths (the tables and the config that show them). Without them the
+  claim is unsupported, and with them it belongs on the page in one sentence.
+- **Who executes it?** A line about an acquisition, a close date or another company
+  event belongs inside the line of the team that does the work, with the event as
+  context; listed on its own it reads as someone else's progress.
+
+### A CFO's standing questions
+
+A finance reader asks these of any value case before the argument's own questions.
+Each needs an answer on the page or a named owner and date for one.
+
+- **Cash, EBITDA or reported?** Which line moves: cash, recurring EBITDA, or only
+  reported EBITDA through capitalization? Cash and one-offs take no multiple; a
+  capitalized cost is still cash out.
+- **Run rate or one-off, and when?** When does it reach the P&L, and how much is in
+  next year's numbers? Buyers and investors pay on trailing EBITDA, so a ramp by year
+  beats a steady-state figure alone.
+- **Is it already in the budget or the forecast?** A saving FP&A has already booked,
+  or a cost already in next year's budget, is not new.
+- **Who signs the number?** Every input has an owner outside the team that benefits
+  (FP&A, the business lead), or it is an assumption to confirm.
+- **What does it cost to get?** People, contractors, migration, the run cost after
+  launch, and the time of the teams who must change how they work.
+- **Payback against the cost of capital.** Months to pay back, and the return
+  against what the same money earns elsewhere (advances, acquisitions).
+- **Which input swings it?** Name the one assumption that moves the answer most and
+  show the case without it. A range whose low end still pays is the strongest claim.
+- **Would it survive diligence?** An investor or buyer at the stated multiple will
+  test the data behind it: is the source auditable, reconciled, and the same one
+  Finance reports from?
+- **Counted once?** Across all the initiatives in front of him, not only this deck:
+  the same headcount, advance or cost line claimed twice is the first thing a CFO
+  adds up.
+- **What is the ask, and what happens if he says no?** The decision, its size, and
+  the cost of waiting a quarter.
 
 ## Sources
 

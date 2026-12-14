@@ -5,8 +5,8 @@ USING IT
 
     The first step of every daily and weekly recap: the morning, the wrap, the
     week-ahead, `ship` / `sprint` / `status`, the Friday report and plan, the
-    feedback scan, the progress deck and team practices. The scheduled wrappers
-    (`scripts/morning.sh`, `scripts/progress-deck.sh`) run it before Claude
+    feedback scan, the progress document and team practices. The scheduled wrappers
+    (`scripts/morning.sh`, `scripts/sponsor-page.sh`) run it before Claude
     starts, so a headless run needs no extra permission for it.
 
 WHAT IT TOUCHES
