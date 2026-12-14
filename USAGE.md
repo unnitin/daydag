@@ -404,11 +404,20 @@ changing, a lever added or dropped, anything structural) are not applied: the DM
 lists them numbered and you reply in its thread `go 1 3`, `go all` or `no`. The next
 morning's run reads your reply and applies what you approved to the staged copy.
 
+**Each build has a note in the vault**, `DayDAG/Proposals/progress-site/<call
+day>.md`, linked from the DM: the call, a status (`asked` while a big change waits
+for you, `ready`, `blocked` when a check fails, `published`), the small changes
+already in with their sources, the big changes as unticked tasks, the fact-check
+counts and a log. Ticking a big change in Obsidian is a go too; a reply in the DM
+thread wins over ticks. The build itself (the HTML, screenshots, rendered text)
+stays in `~/.local/state/daydag/runs/site-<call day>/`; the note names it. The
+runner may write the vault only in that one folder.
+
 **The unattended run never publishes.** The artifact tools come from the interactive
 client, so `claude -p` cannot see who can open the site or publish it; the runner's
 allowlist holds none of them, and `tests/test_sponsor_page.py` keeps it that way.
 To publish, open Claude in this repo and say **"publish the site"**: the session
-takes the newest staged build marked `ready.txt`, applies any answer still waiting,
+takes the newest build note that is `ready` (or still `asked`), applies any answer waiting,
 carries in anything you changed in the source since the build, checks the live
 version and the site's comments, publishes, and promotes the build over the
 source. When the meeting is not happening (you or the Sponsor declined, it was
@@ -433,7 +442,8 @@ Slots run every 30 minutes from 07:13 to 12:43, on weekdays; a finished run writ
 run is retried up to three times. The gate stands down while the checked-out branch
 has no `scripts/sponsor-page.sh`. The run's allowlist: read-only connectors, the
 `Agent` tool for the fact-checkers, `site-check.sh`, edits inside the day's build
-folder and any build waiting for your answer only, the Docs connector's `update` for the backpocket,
+folder and any build waiting for your answer, edits in the vault's
+`DayDAG/Proposals/progress-site/` only, the Docs connector's `update` for the backpocket,
 and one Slack write that the prompt restricts to your DM. No artifact tool and no
 `create_draft`: publishing and the email belong to the session. By hand
 any day: `/progress-site`. Log: `runs/sponsor-page-<run day>.log`.

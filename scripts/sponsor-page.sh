@@ -21,7 +21,10 @@
 #   scripts/sponsor-page.sh --probe            # can this machine run it? (.env keys, directory, claude)
 #
 # Every run appends to ~/.local/state/daydag/runs/sponsor-page-<run day>.log and
-# builds in ~/.local/state/daydag/runs/site-<call day>/.
+# builds in ~/.local/state/daydag/runs/site-<call day>/. Each build's record - its
+# status, the small changes in, the big ones waiting for his go, the fact-check -
+# is a note in the vault, DayDAG/Proposals/progress-site/<call day>.md, which he
+# reads and ticks in Obsidian.
 set -eu
 cd "${0:A:h}/.."
 
@@ -38,12 +41,20 @@ SITE_DIR="$(envval PROGRESS_SITE_DIR)"
 SITE_DIR="${SITE_DIR/#\~/$HOME}"
 BACKPOCKET="$(envval SPONSOR_BACKPOCKET_DOC)"
 PRINCIPAL="$(envval SLACK_USER_PRINCIPAL)"
+VAULT="$(envval VAULT_ROOT)"
+VAULT="${VAULT/#\~/$HOME}"
+PROPOSALS="$VAULT/DayDAG/Proposals/progress-site"
 
 if [[ "${1:-}" == "--probe" ]]; then
-  for key in PROGRESS_SITE PROGRESS_SITE_DIR SPONSOR_BACKPOCKET_DOC SLACK_USER_PRINCIPAL; do
+  for key in PROGRESS_SITE PROGRESS_SITE_DIR SPONSOR_BACKPOCKET_DOC SLACK_USER_PRINCIPAL VAULT_ROOT; do
     if [[ -n "$(envval $key)" ]]; then echo "$key: ok"; else echo "$key: missing from .env (see .env.example)"; fi
   done
   if [[ -f "$SITE_DIR/index.html" ]]; then echo "site source: ok"; else echo "site source: no index.html in PROGRESS_SITE_DIR"; fi
+  if mkdir -p "$PROPOSALS" 2>/dev/null && [[ -w "$PROPOSALS" ]]; then
+    echo "build notes: ok (vault DayDAG/Proposals/progress-site)"
+  else
+    echo "build notes: denied ($PROPOSALS)"
+  fi
   if .venv/bin/python -m daydag.people show sponsor --log "$EVENTS" 2>/dev/null | grep -q "emails.*@"; then
     echo "sponsor email: ok"
   else
@@ -57,8 +68,8 @@ if [[ "${1:-}" == "--probe" ]]; then
   exit 0
 fi
 
-if [[ -z "$SITE" || -z "$SITE_DIR" || -z "$BACKPOCKET" ]]; then
-  echo "no PROGRESS_SITE / PROGRESS_SITE_DIR / SPONSOR_BACKPOCKET_DOC in .env - see .env.example" >&2
+if [[ -z "$SITE" || -z "$SITE_DIR" || -z "$BACKPOCKET" || -z "$VAULT" ]]; then
+  echo "no PROGRESS_SITE / PROGRESS_SITE_DIR / SPONSOR_BACKPOCKET_DOC / VAULT_ROOT in .env - see .env.example" >&2
   exit 1
 fi
 
@@ -79,14 +90,16 @@ fi
 LOG="$RUNS/sponsor-page-$TODAY.log"
 DONE="$RUNS/sponsor-page-$TODAY.done"
 BUILD="$RUNS/site-$DAY"
+NOTE="$PROPOSALS/$DAY.md"
+NOTE_LINK="obsidian://open?vault=${${VAULT:t}// /%20}&file=DayDAG%2FProposals%2Fprogress-site%2F$DAY"
 
-# Builds that asked him about big changes and wait for his answer: proposals.md
-# written, no proposals.done yet, and the call not past.
+# Builds that asked him about big changes and wait for his answer: a note whose
+# status is `asked`, for a call not past. The note names its run folder (build:).
 waiting=()
-for f in "$RUNS"/site-*/proposals.md(N); do
-  d="${${f:h}:t#site-}"
-  if [[ "$d" < "$TODAY" || -f "${f:h}/proposals.done" ]]; then continue; fi
-  waiting+=("${f:h}")
+for f in "$PROPOSALS"/*.md(N); do
+  d="${f:t:r}"
+  if [[ "$d" < "$TODAY" ]] || ! grep -q '^status: asked' "$f"; then continue; fi
+  waiting+=("$f")
 done
 CHECK=".claude/skills/progress-site/scripts/site-check.sh"
 
@@ -102,7 +115,7 @@ fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 # Reads, the fact-check agents, and the writes the prompt allows: edits to the
-# staged build only, the backpocket through the Docs connector's `update` (never
+# staged build and to the build notes' vault folder only, the backpocket through the Docs connector's `update` (never
 # `batch`, which can create a doc), and one Slack message that the prompt
 # restricts to his DM. No tool of the claude-artifacts server: those come
 # from the interactive client, not from `claude mcp`, so a headless run has none,
@@ -136,15 +149,16 @@ allowed=(
 if [[ "$POST" == "yes" ]]; then
   allowed+=(
     "Edit(~/.local/state/daydag/runs/site-$DAY/**)" "Write(~/.local/state/daydag/runs/site-$DAY/**)"
+    "Edit(${PROPOSALS/#$HOME/~}/**)"
     mcp__claude_ai_Claude_Docs__update mcp__claude_ai_Slack__slack_send_message
   )
   for w in "${waiting[@]}"; do
-    allowed+=("Edit(~/.local/state/daydag/runs/${w:t}/**)" "Write(~/.local/state/daydag/runs/${w:t}/**)")
+    allowed+=("Edit(~/.local/state/daydag/runs/site-${w:t:r}/**)" "Write(~/.local/state/daydag/runs/site-${w:t:r}/**)")
   done
-  DELIVER_A="For each build waiting below: read proposals.md (its first line is the branch and the call), then read the DM thread recorded in its dm.txt (slack_read_thread, that channel and ts) for the principal's reply - 'go 1 3', 'go all' or 'no'. Apply only the items he approved to that folder's index.html (it already holds the small changes; never re-stage it, and leave index.orig.html alone: it is the session's base for the diff), check it with 'zsh $CHECK check <folder>/index.html <folder>', and rewrite <folder>/ready.txt to list what is in. No reply: apply nothing and say so. Publish nothing and draft nothing: the session that publishes does both. Post one DM (step 8, the answer form), then Write <folder>/proposals.done listing the items applied."
-  DELIVER_B="Run steps 1 to 8 as the skill says. Build only in $BUILD: first run 'zsh $CHECK stage $SITE_DIR/index.html $BUILD', edit $BUILD/index.html, check it with 'zsh $CHECK check $BUILD/index.html $BUILD'. Apply the small changes only (step 4). Write every big change to $BUILD/proposals.md, numbered, each as before -> after with its source, under a first line naming the branch and the call; never apply one. Fact-check with four fresh general-purpose agents per references/fact-check.md (the fourth reviews as the Sponsor from $SITE_DIR/sponsor-persona.md), then one new agent for the fixes. New lines for the persona go to $BUILD/persona-additions.md, never into $SITE_DIR. Skip step 2's items 1 and 2 (the artifact tools are not here) and say so in the run log. Publish nothing and promote nothing. When the checks pass and no 'wrong' is open, Write $BUILD/ready.txt: the call and its branch, the small changes applied, the big changes asked about. Offline branch: draft no email; the DM says the session that publishes drafts it. The DM ends 'to publish: open claude in daydag, say publish the site'. Edit the backpocket in place. Post per step 8 to the principal's DM only - the Slack channel id is $PRINCIPAL - and nowhere else; then Write the message's channel and ts to $BUILD/dm.txt. Create no docs."
+  DELIVER_A="For each build note waiting below: read it (its build: line is the run folder, its dm: line the DM), then his answer - his reply in that DM's thread (slack_read_thread), 'go 1 3', 'go all' or 'no', and the ticks on the note's big changes; a thread reply wins over ticks. Apply only the items he approved to the run folder's index.html (it already holds the small changes; never re-stage it, and leave index.orig.html alone: it is the session's base for the diff), and check it with 'zsh $CHECK check <folder>/index.html <folder>'. No answer: apply nothing and say so. Then edit the note in place: status ready (or blocked, naming why), the items applied ticked, a Log line, updated. Publish nothing and draft nothing: the session that publishes does both. Post one DM (step 8, the answer form) with the note's link."
+  DELIVER_B="Run steps 1 to 8 as the skill says. Build only in $BUILD: first run 'zsh $CHECK stage $SITE_DIR/index.html $BUILD', edit $BUILD/index.html, check it with 'zsh $CHECK check $BUILD/index.html $BUILD'. Apply the small changes only (step 4); never apply a big one. Fact-check with four fresh general-purpose agents per references/fact-check.md (the fourth reviews as the Sponsor from $SITE_DIR/sponsor-persona.md), then one new agent for the fixes. New lines for the persona go to $BUILD/persona-additions.md, never into $SITE_DIR. Skip step 2's items 1 and 2 (the artifact tools are not here) and say so in the run log. Publish nothing and promote nothing. Write the build's note at $NOTE in the skill's format (its 'build's note' rules): status asked when a big change waits, else ready, or blocked when a check fails or a 'wrong' stays open; build: $BUILD/; the small changes in, the big changes numbered as unticked tasks, the fact-check counts, a Log line. Offline branch: draft no email; the DM says the session that publishes drafts it. The DM carries the note's link, $NOTE_LINK, and ends 'to publish: open claude in daydag, say publish the site'. Edit the backpocket in place. Post per step 8 to the principal's DM only - the Slack channel id is $PRINCIPAL - and nowhere else; then add the message's permalink to the note's frontmatter as dm:. Create no docs."
 else
-  DELIVER_A="DRY RUN: for each build waiting below, read its proposals.md and dm.txt and the DM thread, and print what you would apply. Write and post nothing."
+  DELIVER_A="DRY RUN: for each build note waiting below, read it, its DM thread and its ticks, and print what you would apply. Write and post nothing."
   DELIVER_B="DRY RUN: run steps 1 to 4 only: write nothing, post nothing. Print the trigger (which meeting, its guests, or the cadence day), the branch with each side's responseStatus, the small changes you would stage, the big changes you would ask about, numbered, and the DM you would have posted."
 fi
 if (( ${#waiting} )); then
@@ -156,7 +170,7 @@ fi
 PROMPT="Run the progress-site skill unattended, following .claude/skills/progress-site/SKILL.md and the 'Unattended, two working days ahead' rules under its 'Two ways it runs'.
 Today is $(date '+%a %d %b %Y'). Do two parts, in this order.
 A. Answers. $WAITING $DELIVER_A
-B. The call day is $DAY, two working days ahead. Query the calendar for that one day only, and keep events the principal declined (step 1). It triggers a build when it holds an instance of the 1:1 series, or any meeting of five guests or fewer with both the principal and the Sponsor, or when it is the 1:1 series' cadence day (its last instance + 14 days) with no instance on it. Nothing triggers, or $BUILD already holds a dm.txt: print the RESULT line for part B and stop.
+B. The call day is $DAY, two working days ahead. Query the calendar for that one day only, and keep events the principal declined (step 1). It triggers a build when it holds an instance of the 1:1 series, or any meeting of five guests or fewer with both the principal and the Sponsor, or when it is the 1:1 series' cadence day (its last instance + 14 days) with no instance on it. Nothing triggers, or $NOTE already has a dm: line: print the RESULT line for part B and stop.
 The website artifact: $SITE. Its source: $SITE_DIR/index.html (read only; builds happen in the run folders). The backpocket: $BACKPOCKET.
 $DELIVER_B
 Never send anything to anyone but the principal's own DM. Never publish the site. Never ask a question: what needs him goes under 'needs you'. Never share the site or the backpocket.
@@ -164,12 +178,13 @@ Headless, nobody can approve a command, so: one command per Bash call, with lite
 End with exactly one line, the last of your output, starting 'RESULT: ' and then the parts joined by ' + ': part A one of 'no answers waiting' | 'answers staged for <call day>, ready to publish'; part B one of 'nothing on $DAY' | 'site staged for $DAY, <n> big changes asked' | 'dry run'. Or 'failed: <part, step and why>'."
 
 if [[ -n "${DAYDAG_SHOW_ALLOWED:-}" ]]; then print -rl -- "${allowed[@]}"; exit 0; fi   # debug: the allowlist this run would get
+if [[ "$POST" == "yes" ]]; then mkdir -p "$PROPOSALS"; fi
 rc=0
 {
   echo "== $(date '+%F %T %Z') sponsor-page for $DAY (post: $POST)"
   .venv/bin/python -m daydag.repos sync --log "$EVENTS" || echo "repos: refresh failed (exit $?)"
   "$CLAUDE" -p "$PROMPT" --max-turns 300 --output-format text \
-    --add-dir "$SITE_DIR" "$RUNS" --allowedTools "${allowed[@]}" </dev/null || rc=$?
+    --add-dir "$SITE_DIR" "$RUNS" "$PROPOSALS" --allowedTools "${allowed[@]}" </dev/null || rc=$?
   echo "== $(date '+%F %T %Z') done (exit $rc)"
 } >>"$LOG" 2>&1
 
