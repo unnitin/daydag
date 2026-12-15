@@ -61,9 +61,9 @@ Other frequent names: ML-Lead (lead ML, first-party models), Stakeholder-1, Eng-
 **Obsidian vault (direct filesystem access in Claude Code — no MCP needed):**
 `${VAULT_ROOT}/`
 - `DayDAG/` — **everything the agent writes into the vault lives here**, nowhere else: `State.md` (chase list, watch items, snoozes, notes-gaps), `Decisions.md` (pending decisions, answered in place), `Watchlist.md` (repos · Jira projects · channels), `Proposals/` (diffs and drafts awaiting a yes, one subfolder per kind - `Proposals/README.md` names each and its writer; never a loose file), `Archive/` (pre-cutover snapshots). See ARCHITECTURE.md.
-- `Weekly Notes/MMDD-MMDD.md` — plan of record, Mon–Fri ranges (NOT Sun–Sat). Latest as of Sep 3: `0817-0821.md` — there is a gap; do not assume a current-week note exists. Find the latest by sorting filenames.
+- `Weekly Notes/MMDD-MMDD.md` — plan of record, Mon–Fri ranges (NOT Sun–Sat). Latest as of Sep 3: `0817-0821.md` — there is a gap; do not assume a current-week note exists. Find the latest by sorting the `MMDD-MMDD.md` filenames only - a subfolder (`Superseded/` holds replaced copies) or a copy is not a weekly note.
 - `Fact Base/Workstreams.md` — evergreen store, ONE living file. Block schema: `Status (Active/Watching/Blocked/Parked/Done) · Owner · Last moved · Open decision · Sources`. Written by `weekly-planning` today; **custody transfers to DayDAG and the file moves to `DayDAG/Workstreams.md`** at the cut — grep this path before assuming it.
-- `Meeting Prep/MMDD-MMDD.md` — per-meeting talking points (plain date name, no suffix).
+- `Meeting Prep/MMDD-MMDD.md` — per-meeting talking points (plain date name, no suffix). Notes for a single meeting or a series sit in subfolders, never at the top level.
 - `Fact Base/Internal Links.md` + `Important Links.md` — canonical Slack channel IDs, repo URLs.
 - iCloud caveat: files may be evicted placeholders; if a read returns stub content, `brctl download <path>` or open in Finder first.
 
@@ -94,7 +94,7 @@ gh api repos/CreateMusicGroup/createos-discovery-services --jq .pushed_at
 - **Slack search:** `from:<@USERID>` + `in:<#CHANNELID>` + `after:/before:` filters beat keyword search. Display-name `from:@nilo` silently fails — resolve to ID first. The claude.ai connector has no free-text query field: a bare mention `<@ID>` and quoted phrases go in `keywords`; `from:<@ID>`, `in:<#ID>`, `after:`, `before:` go in `filters`; chronology goes in its own `sort=timestamp` / `sort_dir` parameters — never as `sort:` tokens anywhere. Get it wrong and it fails quietly: sort tokens plus sort params return "No results found" with no error, a mention pasted into `filters` returns every bot post in his channels, and `from:<@ID>` in `keywords` returns nothing (#183). DayDAG's plan steps carry `keywords`/`filters` already split. "First time X said Y": `filters=from:<@ID>` + a broad keyword + `sort_dir=asc`, then read the thread via `slack_read_thread` with the parent `message_ts`.
 - **Slack reads:** top-level channel reads miss threaded replies — always follow `message_ts` into threads for anything with a reply count.
 - **Gmail reads:** `get_message` with PLAIN_TEXT format for full bodies; search results alone are metadata.
-- **Obsidian semantic search is unreliable for recency** — it surfaces old notes. For "latest weekly note," list the directory and sort filenames; use search only for topical lookup.
+- **Obsidian semantic search is unreliable for recency** — it surfaces old notes. For "latest weekly note," list the directory and sort the `MMDD-MMDD.md` filenames; use search only for topical lookup.
 - **GitHub docs:** `raw/main/` paths return clean text; org repo search at `orgs/CreateMusicGroup/repositories?q=...`.
 
 ## 5. Voice (all agent output and drafts)

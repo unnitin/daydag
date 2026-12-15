@@ -359,7 +359,8 @@ U+26A0 the vault actually uses, not the emoji-presentation variant.
 - **Notion lags ~a week.** Check Gmail before declaring a meeting note missing, and
   keep the ledger row open rather than closing it - a late note backfills.
 - **Obsidian recency needs the filesystem.** Semantic search surfaces old notes; list
-  `Weekly Notes/` and sort filenames instead. Ranges are Mon-Fri, not Sun-Sat.
+  `Weekly Notes/` and sort the `MMDD-MMDD.md` filenames instead - a subfolder or a
+  copy is not a weekly note. Ranges are Mon-Fri, not Sun-Sat.
 - **Jira is read-only** (`read:jira-work`), live board `CDI`. Bound every JQL - an
   unbounded four-project query returned 125k chars.
 - **Databricks is on-demand only** and never blocks a brief. Expired OAuth surfaces as

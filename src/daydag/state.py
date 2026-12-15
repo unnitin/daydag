@@ -126,7 +126,7 @@ a hand edit is an event, and it wins over anything the agent derived.
 | `Decisions.md` | both | appended, never regenerated; ~~strike~~ a line or add `status: answered` |
 | `Watchlist.md` | you | config: repos, Jira projects, channels |
 | `Proposals/` | the agent | diffs and drafts awaiting a yes, a subfolder per kind (its README) |
-| `Archive/` | the agent | pre-cutover snapshots |
+| `Archive/` | the agent | pre-cutover snapshots; proposals/ holds the done ones |
 
 History, metrics and the meeting ledger live in the event log outside this
 vault, not here. Sensitive items are marked there and, by the principal's
