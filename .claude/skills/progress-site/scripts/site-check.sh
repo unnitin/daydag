@@ -23,6 +23,10 @@
 #       PUBLISH: copies the file to <run folder>/publish/index.html for publish_files
 #   site-check.sh sync    <index.html> <run folder>
 #       after check: writes the rendered text into each mismatched data-o element
+#   site-check.sh phone   <index.html> <run folder> <view id>...
+#       writes <run folder>/phone/<id>.png: each page laid out 390px wide, inside an
+#       iframe, since headless Chrome will not open a window narrower than about
+#       500px and a narrower --window-size only crops a wider layout
 #   site-check.sh promote <built index.html> <source index.html>
 #       backs the source up beside itself (index.bak-<stamp>.html), then copies the
 #       build over it
@@ -205,8 +209,21 @@ promote)
   echo "PROMOTED $3 (backup $bak)"
   ;;
 
+phone)
+  [[ $# -ge 4 && -f "$2" ]] || { echo "usage: site-check.sh phone <index.html> <run folder> <view id>..." >&2; exit 2; }
+  src="${2:A}"; out="$3"; shift 3
+  mkdir -p "$out/phone"
+  for v in "$@"; do
+    [[ "$v" =~ '^[a-z0-9-]+$' ]] || { echo "PHONE bad view id: $v" >&2; exit 2; }
+    print -r -- "<!DOCTYPE html><html><body style=\"margin:0;background:#000\"><iframe src=\"file://$src#$v\" style=\"width:390px;height:6000px;border:0\"></iframe></body></html>" >"$out/phone/$v.html"
+    "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=600,6000 --virtual-time-budget=4000 \
+      --allow-file-access-from-files --screenshot="$out/phone/$v.png" "file://${out:A}/phone/$v.html" >/dev/null 2>&1 || echo "PHONE fail $v"
+  done
+  echo "PHONE $(ls "$out/phone" | grep -c '\.png$') in $out/phone (the page is the left 390px)"
+  ;;
+
 *)
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^set -eu/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'
   exit 2
   ;;
 esac

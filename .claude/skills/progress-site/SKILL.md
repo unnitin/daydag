@@ -1,18 +1,23 @@
 ---
 name: progress-site
-description: "Keep the Data & AI progress website ready for the Sponsor's bi-weekly 1:1 and for the executives Nitin shares it with (VP-AI, CTO and their peers). One artifact website: Home (a pyramid executive summary), Progress (each area's goal, the team's progress and Nitin's own contribution in the last two weeks, a page per area with a Gantt of what actually moved), How it fits together (the platform diagram and the data platform drill-down), the Business plan (enterprise value, self-service, Discovery's better picks, future levers, the AI platform, assumptions, methodology, all interactive), and Sources. Plus a private backpocket for the 1:1. Cites every source and invents nothing; every build ends with an adversarial fact-check by fresh agents that did not build it. Finds the 1:1 even when he declined it, and when the call is not happening drafts the update as an email for him to send. Runs unattended two working days before any meeting with the Sponsor (and every two weeks without one), holds big changes for his go and DMs him; use it by hand for \"refresh the progress site\", \"update the site for Will\", \"prep my 1:1 with the Sponsor\", \"what moved in each area\", \"backpocket for the sponsor 1:1\", \"fact-check the site\", \"send Will the update by email\". Do NOT use for the weekly highlights email or the Goals doc (weekly-progress-reporting), a new deck (consulting-slides) or general meeting prep (daily-loops prep)."
+description: "Keep the Data & AI progress website ready for the Sponsor's bi-weekly 1:1 and for the executives Nitin shares it with (VP-AI, CTO and their peers). One artifact website: Home (a pyramid executive summary), Progress (each area's goal, the team's progress and Nitin's own contribution in the last two weeks, a page per area with a Gantt of what actually moved), How it fits together (the platform diagram and the data platform drill-down), the Business plan (enterprise value, self-service, Discovery's better picks, future levers, the AI platform, assumptions, methodology, all interactive), and Sources. Plus a private backpocket for the 1:1. Cites every source and invents nothing; every build ends with an adversarial fact-check by fresh agents that did not build it. Finds the 1:1 even when he declined it, and when the call is not happening drafts the update as an email for him to send. Runs unattended two working days before any meeting with the Sponsor (and every two weeks without one): builds, checks and stages, holds big changes for his go and DMs him; only a session publishes. Use it by hand for \"publish the site\", \"refresh the progress site\", \"update the site for Will\", \"prep my 1:1 with the Sponsor\", \"what moved in each area\", \"backpocket for the sponsor 1:1\", \"fact-check the site\", \"send Will the update by email\". Do NOT use for the weekly highlights email or the Goals doc (weekly-progress-reporting), a new deck (consulting-slides) or general meeting prep (daily-loops prep)."
 daydag:
   # Writes the progress website (Nitin shares it, never this skill), the
   # backpocket (his only), and one Gmail draft to the Sponsor when the 1:1 is not
-  # happening. Unattended, it publishes only while the site is private to him.
+  # happening. Unattended, it never publishes: a headless run has no artifact
+  # tools, so it builds, checks and stages, and a session publishes.
   writes:
     - artifact:${PROGRESS_SITE}
     - local:${PROGRESS_SITE_DIR}
     - claude-doc:${SPONSOR_BACKPOCKET_DOC}
     - gmail:draft-progress-update
+    # One note per build, for him to read and tick in Obsidian. A distinct id,
+    # not a claim on daily-loops' `vault:DayDAG/Proposals/` folder - the registry
+    # matches EXACTLY, so a sub-id is its own artifact with its own single writer.
+    - vault:DayDAG/Proposals/progress-site/
   reads: [calendar, slack, gmail, jira, github, drive, notion, elastic]
   emits: [doc.progress]
-  schedule: "weekdays 07:13-12:43 every 30m; builds two working days before a meeting w/ the Sponsor, or on the 1:1's two-week cadence; applies his answers the next morning"
+  schedule: "weekdays 07:13-12:43 every 30m; builds two working days before a meeting w/ the Sponsor, or on the 1:1's two-week cadence; applies his answers to the staged build the next morning; a session publishes"
   sensitivity: shared
 ---
 
@@ -46,6 +51,7 @@ pages, rows, columns, charts' shape and wording wait for his go.**
 | Checks and staging | `zsh .claude/skills/progress-site/scripts/site-check.sh` (syntax, em dashes, script errors, placeholders against the render, per-page text, screenshots, a publishable copy; `sync` fixes placeholders) |
 | The fact-check | `references/fact-check.md`: fresh agents, after every build, before publish |
 | The Sponsor's persona (private) | `${PROGRESS_SITE_DIR}/sponsor-persona.md`: how he reviews, the questions he asks of numbers, what has landed and what he pushed back on, his strategies for CMG, each with his quote and its source. The fourth fact-checker reviews in his voice from it. Never copied into the repo, the site or any message to anyone but Nitin |
+| Each build's note (his to read and tick) | `${VAULT_ROOT}/DayDAG/Proposals/progress-site/<call day>.md`: the call, the status, the small changes already in, the big changes waiting for his go, the fact-check, a log. The record of a build; the HTML, screenshots and rendered text stay in the run folder `~/.local/state/daydag/runs/site-<call day>/` |
 | The backpocket (his only) | Claude Doc at `${SPONSOR_BACKPOCKET_DOC}`: talking points, feedback questions, crib per area, private sources, the Sponsor's feedback log, the queue, the run log |
 | Team roadmaps | the links in `Fact Base/Internal Links.md`: Discovery roadmap, the label rollout sheet's Waves tab, the AI platform's six-month plan, the data platform timeline |
 | Cost | `.venv/bin/python -m daydag.cost bill` |
@@ -130,31 +136,69 @@ shared. Those live in the backpocket.
   `scripts/sponsor-page-gate.sh` every weekday morning, and the gate opens
   `scripts/sponsor-page.sh` in the morning's faceless app (USAGE.md, "The day-before
   progress site"). Nitin's design, 13 Dec 2026: two days so he has a day to approve.
-  Each run does two parts. **A, answers:** a build that asked him about big changes
-  yesterday reads his reply in that DM's thread, applies only what he approved,
-  publishes, and drafts the email if the call is offline. **B, the call day two
+  Each run does two parts. **A, answers:** a build whose note says `status: asked`
+  reads his answer (below), applies only what he approved to the staged build,
+  checks it again, and sets the note to `ready`. **B, the call day two
   working days out** (Thursday for a Tuesday run): step 1 decides whether anything
   triggers and the branch; then steps 2 to 8 under these rules. Most days nothing
   triggers and the run stops after one calendar read, posting nothing.
   - **Build on a staged copy.** `site-check.sh stage` copies the source into the run
     folder; every edit goes there. Never edit `${PROGRESS_SITE_DIR}` unattended.
-  - **Publish the small changes, only while the site is private.** `get_artifact`
-    first: `read` is `owner`, the fact-check left nothing `wrong` open, and the
-    checks pass -> publish the staged copy and `site-check.sh promote` it over the
-    source. Any other `read` (`users`, `org`, `public`): publish nothing; the DM
-    lists the changes and "go" in a session publishes them.
+  - **Unattended never publishes.** The artifact tools (`get_artifact`,
+    `read_comments`, `publish_files`) come from the interactive client: `claude -p`
+    does not have them, so a headless run can neither see who can open the site nor
+    publish it (found 12 Dec 2026; the site is shared with named readers anyway).
+    The runner's allowlist carries none of them, and `tests/test_sponsor_page.py`
+    fails if one is added. The run builds, checks and fact-checks in the run folder,
+    applies the small changes there, and writes the build's note (below). The DM
+    links the note and ends "to publish: open claude in daydag, say publish the site".
   - **Big changes wait for his go** (step 4 sorts them). The build never applies one:
-    it writes each, numbered, as before -> after with its source, to the run folder's
-    `proposals.md`, under a first line naming the branch and the call, and the DM
-    asks him to reply in its thread: `go 1 3`, `go all` or `no`. The run records the
-    DM's channel and `ts` in `dm.txt`; the next morning's part A reads the thread.
-    No reply by then: nothing big goes in, and the DM says so.
+    each goes in the note, numbered, as an unticked task, before -> after with its
+    source, and the DM lists them too. **His answer** is a reply in the DM's thread
+    (`go 1 3`, `go all` or `no`) or ticks in the note; a thread reply wins over ticks.
+    The next morning's part A reads both. No answer by then: nothing big goes in, the
+    note goes to `ready` with the small changes only, and the DM says so. An answer
+    that comes later is read by the session that publishes.
+  - **The build's note** is `DayDAG/Proposals/progress-site/<call day>.md` in the
+    vault, the one place the run writes there (the runner's only vault rule). Edited
+    in place, never rewritten: frontmatter and the status line change, everything
+    else is added. Never in it: the persona, the backpocket, private sources.
+
+    ```
+    ---
+    call: <day date time>, <series title> (meeting | offline: <who declined / cancelled>)
+    status: asked | ready | blocked | published
+    build: ~/.local/state/daydag/runs/site-<call day>/
+    dm: <permalink of the DM>
+    published: <live version, once published>
+    updated: <date>
+    ---
+    # Progress site for the <d Mon> call with the Sponsor
+
+    > <one line: staged, not published - say "publish the site" in a session | published <version>>
+
+    ## Big changes - your go
+    - [ ] 1. <before> -> <after> · <source>
+    Tick the ones to put in, or reply in the DM thread (`go 1 3`, `go all`, `no`); the thread wins.
+
+    ## Small changes already in the build
+    - <change> · <source>
+
+    ## Fact-check
+    checked <n> · clean <n> · fixed <n> · open <n>, each open item named
+
+    ## Log
+    - <date time> <what the run or session did>
+    ```
+
+    `status`: `asked` while a big change waits for his answer; `ready` once nothing
+    does, the checks pass and nothing `wrong` is open; `blocked` when a check fails or
+    a `wrong` stays open (the note and the DM name it); `published` after the
+    session publishes. Part B stands down when the call day's note already has `dm`.
   - **The backpocket is edited in place**: it is private by construction.
-  - **The email is a draft, and he reviews the site first.** When the call is not
-    happening, the run creates one Gmail draft to the Sponsor and never sends it:
-    at once when no big change waits, otherwise the next morning after his answer,
-    so the draft matches what is published. The DM says "review the site, then send
-    the draft".
+  - **The email waits for the publish.** When the call is not happening, the run
+    says so in the DM; the session that publishes creates the one Gmail draft
+    (step 7), so the draft always matches what is live.
   - It never asks a question; what needs him goes under "needs you" in the DM.
   - Nobody is there to approve a command: one command per Bash call with literal
     paths, no shell variables, `$(...)`, `;`, `&&` or pipes. The allowlist is in
@@ -163,6 +207,20 @@ shared. Those live in the backpocket.
   (`.venv/bin/python -m daydag.repos sync --log ~/.local/state/daydag/events.db`),
   then the same steps for the next 1:1 in 14 days or the call he names. Edit the
   source in place (back it up first), check, fact-check, publish, reply in chat.
+- **"Publish the site", in a session.** Take the newest note in
+  `DayDAG/Proposals/progress-site/` whose status is `ready` or `asked`, for a call not
+  yet past; its `build:` is the run folder. `blocked`: say why and stop. Then:
+  1. **His answers.** Status `asked`: read the DM thread and the note's ticks and
+     apply what he approved, as part A would, and check again.
+  2. **His edits win.** `diff` the source against the run folder's `index.orig.html`.
+     Different: the source changed since the build (his hand, or a comment answered
+     on claude.ai). Carry those changes into the build, or stop and show him both.
+  3. **The site as it stands**: step 2's items 1 and 2 (`get_artifact`, the live
+     version against `live-version.txt`, `read_comments`).
+  4. **Publish and promote** (step 7), the email draft on the offline branch, the
+     backpocket's run log, then set the note to `published` with the version and a
+     log line.
+  Reply in chat with the site link, what went in, and the draft link if any.
 
 ## 1. Find the call, even one he declined
 
@@ -200,6 +258,9 @@ shared. Those live in the backpocket.
    attended if that is later.
 
 ## 2. Read what is already said, before writing a word
+
+Items 1 and 2 need the artifact tools: in a session, read them here; unattended,
+skip both and say so in the run log. The session that publishes reads them.
 
 1. **The site as it stands**: `get_artifact` for the live version and `read`, and
    compare it with `${PROGRESS_SITE_DIR}/live-version.txt`, the version this source
@@ -263,9 +324,9 @@ Sources page, the fact-check and the DM.
   advance ledger by account) and name what it already holds: scope inside it is
   already priced, and only scope outside it is a new lever.
 
-## 4. Sort: small changes publish, big ones wait for his go
+## 4. Sort: small changes go in, big ones wait for his go
 
-| Small: goes in this build | Big: numbered in `proposals.md` and the DM, in only on his go |
+| Small: goes in this build | Big: numbered in the build's note and the DM, in only on his go |
 |---|---|
 | his edits and comments, carried | a headline figure moving more than 10% (the value range, the mid case, run cost, capital freed, any Home figure) |
 | counts and dates a source moved | an area or lever turning at risk, or a new risk |
@@ -300,7 +361,8 @@ It must print `SYNTAX ok`, `EMDASH 0`, `JSERR 0`, `PLACEHOLDERS 0`, `LEADS 0` an
 sentences before publishing, moving detail into the page. `FORMAT` names an inline
 style on a lead or `h1`, and any list or table column whose items end in a mix of
 ways: give every row the same shape (Nitin's formatting calls, 13 Dec 2026, in
-`references/site.md`, Look). A placeholder
+`references/site.md`, Look). After changing a table or list, `site-check.sh phone
+<index.html> <run folder> <view id>...` shows it at 390px. A placeholder
 mismatch (static text in a `data-o` element that the script renders differently) is
 fixed with `site-check.sh sync <index.html> <run folder>`, then `check` again. Look at the screenshot of every
 page you changed; fix any overlap or clipped label. Any `[to fill]` left means the
@@ -318,13 +380,13 @@ CFO's lens first, and asks his questions in his words, with `slide-review`'s que
 bank behind it (Nitin's ask, 13 Dec 2026: an adversarial review in the Sponsor's
 persona, as the CFO he is). Fix what they prove wrong, then have a **new** agent verify
 only the fixes. Nothing `wrong` may stay open at publish: unattended, an open `wrong`
-blocks the publish and goes under "needs you". The fourth agent's findings are
+sets the build's note to `blocked` and goes under "needs you". The fourth agent's findings are
 wording and structure: they never block a publish and wait for his go (step 4).
 
 ## 7. Publish, or draft the email
 
-- **meeting** branch: publish (session: always, after the fact-check; unattended:
-  only while `read` is `owner`). `publish_files` with the staged copy from
+- **meeting** branch: publish, in a session only (unattended runs stop at a `ready`
+  note), after the fact-check. `publish_files` with the staged copy from
   `site-check.sh stage`, `base_version` from `get_artifact`, `shared_live` when
   `read` is not `owner`, and a label that says what moved. Then write the new
   version to `${PROGRESS_SITE_DIR}/live-version.txt`.
@@ -383,22 +445,25 @@ hyphens never em dashes, only the sanctioned emoji. Answer first:
 
 ```
 site ready for your 1:1 w/ the Sponsor - <day date time>: <site link>
-(or) you're not meeting the Sponsor <day date> (<who declined / cancelled>) - email drafted: <draft link>
+(or) you're not meeting the Sponsor <day date> (<who declined / cancelled>) - the email is drafted when you publish
 <n> facts refreshed, <n> placeholders left (<pages>)
 fact-check: <n> checked, <n> fixed, <n> open
-(shared site: <n> changes staged, not published - say go)
+staged, not published: <n> small changes, <n> big (below) - note: <obsidian link>
 backpocket: <link> - <n> talking points, 3 feedback questions
 needs you: <placeholder / queued change / discrepancy / missing notes / open fact-check item>
 ```
 
 Unattended, the build's DM also lists the big changes, numbered, before -> after,
-and ends `reply here: go 1 3 / go all / no - i apply it tomorrow morning`. The next
+and ends `reply here: go 1 3 / go all / no (or tick them in the note) - i apply it to
+the staged build tomorrow morning`, then `to publish: open claude in daydag, say
+publish the site`. The note's link is `obsidian://open?vault=<vault name>&file=<path
+from the vault root, without .md>`, URL-encoded. The next
 morning's answer DM, in the same register:
 
 ```
-applied <items> for <call>: <site link> (<n> left out)
-(offline) email drafted: <draft link> - review the site, then send it
-(no reply) nothing big went in; the site has the small changes only
+staged <items> for <call> (<n> left out) - ready to publish
+(no answer) nothing big went in; the build has the small changes only
+to publish: open claude in daydag, say publish the site
 ```
 
 Nothing triggers: post nothing. A step that failed: one line naming it, and "run
@@ -409,6 +474,8 @@ Nothing triggers: post nothing. A step that failed: one line naming it, and "run
 - **Drafts, not sends.** The skill never shares the site or the backpocket, never
   sends the email, and never messages the Sponsor. The backpocket is never linked
   from the site.
+- **Only a session publishes.** An unattended run stages; the runner holds no artifact
+  tool, by test.
 - **Cite everything, invent nothing.** Every number and date has its source beside it
   or on Sources. No source: no line, or a bracketed placeholder. An illustrative size
   says so where it is shown.
