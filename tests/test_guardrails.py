@@ -100,6 +100,12 @@ GAPS - not covered here, and not pretended to be
        resolved the DM itself and refused a malformed principal id, never sent
        a message and retired 2026-12-18 (tag `pre-value-pass-2026-12-18`),
        taking its guardrails with it.
+    6. Routing a private skill's output. `Registry.route` refuses a
+       `sensitivity: private` skill any surface outside `PRIVATE_SURFACES`,
+       and its cases below pin that - but nothing calls it since `delivery`
+       retired. A private skill's output reaching a channel is caught by no
+       code; what holds today is the skill's own instructions and its
+       manifest's mark, which `python -m daydag.manifests` validates.
 
     GAP 3 (`notes_gaps` had no sensitivity channel) was closed by #61, and
     the notes-gaps projection itself retired on 2026-12-18. GAP 1 and GAP 2
