@@ -177,6 +177,7 @@ def test_what_the_writer_files_reads_back_sourced(tmp_path):
         identities={**IDENTITIES, "EMAIL_PRINCIPAL": "alex.rivera@example.com"},
         payloads={"calendar": [], "slack": [], "gmail": [], "vault": ""},
         state=folder,
+        full=True,
     )
     owed = [line for line in text.splitlines() if "the step number" in line]
 
@@ -310,6 +311,7 @@ def test_the_runner_names_an_id_from_the_people_directory(tmp_path):
         identities={**IDENTITIES, "EMAIL_PRINCIPAL": "alex.rivera@example.com"},
         payloads={"calendar": [], "slack": [message], "gmail": [], "vault": ""},
         log=log,
+        full=True,
     )
     assert "- Vp Data: " in text
 
@@ -330,6 +332,7 @@ def test_the_runner_reads_his_own_rows_as_owed_by_him(tmp_path):
         identities={**IDENTITIES, "EMAIL_PRINCIPAL": "alex.rivera@example.com"},
         payloads={"calendar": [], "slack": [], "gmail": [], "vault": ""},
         state=folder,
+        full=True,
     )
     assert "owed to you (1)" in text and "owed by you (1)" in text
     owed_by = text.split("owed by you (1)", 1)[1].split("\n\n", 1)[0]

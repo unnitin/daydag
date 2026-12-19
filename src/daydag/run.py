@@ -1971,7 +1971,7 @@ def render(
             text = _assemble()
             active.observe([{"name": loop, "source": "daydag", "status": REACHED, "reason": ""}])
 
-    gave_up_section, gave_up_titles = _gave_up_section(gave_up, tz) if gave_up else (None, [])
+    gave_up_section = _gave_up_section(gave_up, tz)[0] if gave_up else None
     if loop not in _NO_REMEMBER and loop not in _LOOKS_AHEAD:
         # A prep is a QUESTION about the week ahead, not a day's seeding.
         # Remembering its seven fetched days persisted every future meeting;
@@ -1986,21 +1986,19 @@ def render(
             if gave_up_section is not None:
                 text += "\n\n" + gave_up_section.render()
             return text
-        # One DM plus at most one reply. Gave-up is said once, then recorded so
-        # it is not said again - but only for the titles the posts name (#185):
-        # one the budget counted instead comes back tomorrow, named then. The
-        # fit's summary goes to the log, so a cut can be explained afterwards.
+        # The DM carries only what needs him today (`budget.for_the_dm`, his
+        # call 2026-12-14), so gave-up titles are no longer named in it. Each
+        # is still recorded once as given up, so the remembered gaps stay
+        # bounded instead of growing with every meeting that left no note.
+        # The fit's summary goes to the log, so a cut can be explained afterwards.
         fitted = budget.fit_morning(
-            assembled[0],
-            gave_up=gave_up_section,
+            budget.for_the_dm(assembled[0]),
             gave_up_days=REPLAY_HORIZON.days,
             budget=budget.PUSH_BUDGET,
         )
         if events is not None:
-            said = set(gave_up_titles[: fitted.gave_up_said])
             for row in gave_up:
-                if row.summary in said:
-                    events.record(GAVE_UP, id=row.event_id, start=row.start.isoformat())
+                events.record(GAVE_UP, id=row.event_id, start=row.start.isoformat())
             events.record(MORNING_FIT, summary=fitted.summary())
         if on_fit is not None:
             on_fit(fitted.summary())

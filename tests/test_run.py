@@ -346,7 +346,7 @@ def test_a_json_timestamp_becomes_a_datetime_before_the_brief_sees_it(identities
         ]
     )
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "all day" not in text, f"a timed meeting rendered as all-day:\n{text}"
     assert "9:00" in text or "9am" in text.lower(), f"the time is missing:\n{text}"
@@ -365,7 +365,7 @@ def test_googles_nested_start_shape_is_understood_too(identities):
         ]
     )
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "all day" not in text, f"the nested shape was not read:\n{text}"
 
@@ -382,7 +382,7 @@ def test_an_unparseable_timestamp_stays_all_day_rather_than_guessing(identities)
         ]
     )
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "Mystery" in text, "the meeting still ships"
 
@@ -417,8 +417,15 @@ def test_an_all_day_entry_with_attendees_never_takes_a_loop_down(
         calendar=[_all_day(shape), _meeting("Pod Steering", "principal@x.com", "a@x.com")]
     )
 
+    # The morning's meeting list lives in the whole render; the DM shows only
+    # clashes (budget.for_the_dm).
     text = run.render(
-        loop, now=now, identities=identities, payloads=payloads, log=tmp_path / "events.db"
+        loop,
+        now=now,
+        identities=identities,
+        payloads=payloads,
+        log=tmp_path / "events.db",
+        full=loop == "morning",
     )
 
     assert text
@@ -438,7 +445,9 @@ def test_tomorrow_reads_back_an_all_day_entry_without_reporting_it(identities, t
     run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, log=log)
 
     tomorrow = datetime(2026, 9, 8, 13, 40, tzinfo=UTC)
-    text = run.render("morning", now=tomorrow, identities=identities, payloads=_payloads(), log=log)
+    text = run.render(
+        "morning", now=tomorrow, identities=identities, payloads=_payloads(), log=log, full=True
+    )
 
     assert "Pod Steering - no note found" in text
     assert "Team offsite - no note" not in text
@@ -548,7 +557,7 @@ def test_the_ledger_gets_real_instants_for_both_ends_of_a_meeting(identities):
         ]
     )
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "couldn't check the meeting ledger" not in text, text
 
@@ -802,7 +811,7 @@ def test_a_note_that_was_never_written_says_so(identities):
     payloads = _payloads()
     payloads["vault"] = None
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "no weekly note" in text, f"a note that does not exist went unmentioned:\n{text}"
 
@@ -814,7 +823,7 @@ def test_an_unreachable_vault_does_not_read_as_a_missing_note(identities):
     payloads = _payloads()
     del payloads["vault"]
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "couldn't check the weekly note" in text, text
     assert "no weekly note" not in text, f"a degrade was reported as a fact:\n{text}"
@@ -827,7 +836,7 @@ def test_an_empty_note_is_a_note_that_was_read(identities):
     nothing at all."""
     payloads = _payloads(vault="")
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "no weekly note" not in text, f"an empty note was reported as absent:\n{text}"
 
@@ -838,7 +847,7 @@ def test_a_null_note_never_renders_as_the_text_None(identities):
     payloads = _payloads()
     payloads["vault"] = None
 
-    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads)
+    text = run.render("morning", now=MONDAY_PT, identities=identities, payloads=payloads, full=True)
 
     assert "None" not in text, f"the note body rendered as the string None:\n{text}"
 

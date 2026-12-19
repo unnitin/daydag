@@ -62,6 +62,7 @@ from daydag.state import StateFolder, is_struck, link_only, read_rows, row_owner
 from daydag.voice import Push, clipped, render
 
 __all__ = [
+    "NOTES_LANDED",
     "NOT_SHOWN",
     "QUOTE_CAP",
     "UNSOURCED",
@@ -104,6 +105,10 @@ WARN = "⚠"
 #: What a claim says when it has no evidence. Guardrail 3's second half: "if the
 #: agent can't source it, it says so instead of asserting".
 UNSOURCED = "couldn't source this one"
+
+#: How an overnight row says a Gemini note arrived. Named once: the brief
+#: writes it and `daydag.budget` leaves those rows out of the DM.
+NOTES_LANDED = "notes landed"
 
 #: Said by a morning overflow line whose rows went to the thread under the DM
 #: (`daydag.budget`). An admission, not a claim: the rows are one tap away in
@@ -1195,12 +1200,13 @@ def _overnight_lines(
             continue
         subject = str(mail.get("subject", ""))
         title = title_from_gemini_subject(subject)
-        who = "notes landed" if title else str(mail.get("who") or mail.get("from") or "mail")
-        lines.append(claim(who, _link(mail), quote=title or subject))
+        # The query asks for Gemini notes only, so every result is a note
+        # landing, parsed title or not - and `budget.for_the_dm` keys on it.
+        lines.append(claim(NOTES_LANDED, _link(mail), quote=title or subject))
     # Nothing from slack on a working night that DID have meetings is how a
     # malformed call reads - "No results found", no error - and it renders as
     # a quiet night (#183). Said, not shown as silence.
-    landed = any(line.startswith("- notes landed") for line in lines)
+    landed = any(line.startswith(f"- {NOTES_LANDED}") for line in lines)
     working = now.astimezone(recipes.PACIFIC).weekday() < 5
     if not mentions and landed and working and "slack" not in read.unreachable:
         read.unreachable.append(
