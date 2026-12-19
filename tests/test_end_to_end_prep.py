@@ -29,7 +29,6 @@ from datetime import datetime, timedelta, timezone
 from daydag import prep
 from daydag.config import Identities
 from daydag.ledger import Ledger, Match
-from daydag.state import StateFolder
 from voice_check import voice_violations
 
 PT = timezone(timedelta(hours=-7))
@@ -101,20 +100,6 @@ def test_a_whole_morning_passes_through_every_module(tmp_path):
     ], "the steering meeting and the 1:1 qualify, and the standup never does"
 
     steering_row, reason = rows[1], prep.Reason.STEERING
-    # Half an hour before it starts, the lead SPEC 3.2 asks for.
-    at_prep_time = MONDAY_9AM + timedelta(hours=2, minutes=30)
-
-    # -- meeting -> recipes: the File 2 recipe, run just in time -----------
-    plan = prep.sources(
-        steering_row, at_prep_time, identities=identities, channels=("${SLACK_CH_POD}",)
-    )
-    start, end = plan.window
-    assert (end - start).days == prep.LOOKBACK_DAYS, "the prep reads ~4 weeks back"
-    assert 'subject:"Pod Steering"' in plan.gemini, "notes are found by exact subject"
-    assert "in:<#CPODCHANNEL>" in plan.slack[0], "the channel is scoped by id, not name"
-    assert plan.prep_note.endswith("Meeting Prep/0907-0911.md")
-    assert plan.degraded == (), "every source was asked for"
-
     # -- points -> voice ---------------------------------------------------
     quote = "please answer if we already merged all PRs"
     link = "https://example.com/archives/C01/p1757000000"
@@ -152,10 +137,6 @@ def test_a_whole_morning_passes_through_every_module(tmp_path):
     )
     gaps = ledger.notes_gaps(as_of=MONDAY_9AM + timedelta(days=1))
     assert "Pod Steering" in gaps, "prepping a meeting does not excuse it from the gap list"
-
-    folder = StateFolder.create(tmp_path / "DayDAG")
-    folder.update_state(notes_gaps=gaps)
-    assert "Pod Steering" in folder.read_state()
 
 
 def test_a_meeting_with_nothing_behind_it_still_gets_an_honest_ping(tmp_path):

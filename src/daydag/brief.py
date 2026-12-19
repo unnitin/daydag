@@ -62,6 +62,7 @@ from daydag.state import StateFolder, is_struck, link_only, read_rows, row_owner
 from daydag.voice import Push, clipped, render
 
 __all__ = [
+    "NOTES_LANDED",
     "NOT_SHOWN",
     "QUOTE_CAP",
     "UNSOURCED",
@@ -104,6 +105,10 @@ WARN = "⚠"
 #: What a claim says when it has no evidence. Guardrail 3's second half: "if the
 #: agent can't source it, it says so instead of asserting".
 UNSOURCED = "couldn't source this one"
+
+#: How an overnight row says a Gemini note arrived. Named once: the brief
+#: writes it and `daydag.budget` leaves those rows out of the DM.
+NOTES_LANDED = "notes landed"
 
 #: Said by a morning overflow line whose rows went to the thread under the DM
 #: (`daydag.budget`). An admission, not a claim: the rows are one tap away in
@@ -376,9 +381,8 @@ def closed_red_items(note: str) -> list[tuple[int, str]]:
 # --------------------------------------------------------------------------
 # State.md - read, because a hand edit wins over anything derived
 #
-# The parse itself lives in `daydag.state`, beside the writer: the week-ahead
-# loop (SPEC 3.6) reads the same hand-edited sections, and a second regex here
-# would be a second set of bugs that agree only on the easy cases.
+# The parse itself lives in `daydag.state`, beside the writer: a second regex
+# here would be a second set of bugs that agree only on the easy cases.
 # --------------------------------------------------------------------------
 
 
@@ -511,8 +515,8 @@ def overlap_clusters(events: Sequence[Mapping[str, Any]]) -> list[list[Mapping[s
 
     The other rendering of the rule `_overlap_flags` applies pairwise: a single
     day has a handful of collisions and every pair is worth a line, but across a
-    week four meetings stacked at 11:00 are six near-identical pairs for ONE
-    decision, so `week_ahead` wants the cluster. Same half-open comparison -
+    morning four meetings stacked at 11:00 are six near-identical pairs for ONE
+    decision, so the packed rows want the cluster. Same half-open comparison -
     9:00-10:00 and 10:00-11:00 are back-to-back, not a clash - held once here
     rather than spelt again in a second module.
 
@@ -712,8 +716,8 @@ def packed_meeting_rows(events: Sequence[Mapping[str, Any]], day: date) -> list[
     """The day's meetings in about a tenth of the space, each row citing the day.
 
     Every meeting is in a row, in time order. A pile-up of meetings he
-    accepted or owns - the same `overlap_clusters` the week-ahead uses, so the
-    two never disagree on what a clash is - is ONE line ending "which one are
+    accepted or owns - `overlap_clusters`, so the pairwise flags and the rows
+    never disagree on what a clash is - is ONE line ending "which one are
     you in?", where the pairwise flags spent a line per pair. An invite he has
     not answered never joins one: it packs like any other meeting, and its
     clashes are counted on one line, the rule `_overlap_flags` applies (#189).
@@ -1196,12 +1200,13 @@ def _overnight_lines(
             continue
         subject = str(mail.get("subject", ""))
         title = title_from_gemini_subject(subject)
-        who = "notes landed" if title else str(mail.get("who") or mail.get("from") or "mail")
-        lines.append(claim(who, _link(mail), quote=title or subject))
+        # The query asks for Gemini notes only, so every result is a note
+        # landing, parsed title or not - and `budget.for_the_dm` keys on it.
+        lines.append(claim(NOTES_LANDED, _link(mail), quote=title or subject))
     # Nothing from slack on a working night that DID have meetings is how a
     # malformed call reads - "No results found", no error - and it renders as
     # a quiet night (#183). Said, not shown as silence.
-    landed = any(line.startswith("- notes landed") for line in lines)
+    landed = any(line.startswith(f"- {NOTES_LANDED}") for line in lines)
     working = now.astimezone(recipes.PACIFIC).weekday() < 5
     if not mentions and landed and working and "slack" not in read.unreachable:
         read.unreachable.append(

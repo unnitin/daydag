@@ -211,17 +211,26 @@ def test_ranked_puts_linked_rows_first_newest_first_then_unlinked():
 
 
 def test_a_light_morning_is_byte_identical(tmp_path):
-    """Contract 1: the budget acts only on a morning that would not fit."""
+    """Contract 1, on what the DM is for: a cut morning that fits ships whole.
+
+    Two accepted meetings at 9:00 are the one thing on this calendar he has to
+    act on; the chase and watch rows stay in State.md (budget.for_the_dm)."""
+
+    def meeting(key, title, start, end):
+        return {
+            "id": key,
+            "summary": title,
+            "start": f"2026-10-07T{start}:00-07:00",
+            "end": f"2026-10-07T{end}:00-07:00",
+            "attendees": ["a@example.com", "b@example.com"],
+            "permalink": f"https://calendar.example.com/{key}",
+        }
+
     payloads = {
         "calendar": [
-            {
-                "id": "e1",
-                "summary": "Pod Steering",
-                "start": "2026-10-07T09:00:00-07:00",
-                "end": "2026-10-07T10:00:00-07:00",
-                "attendees": ["a@example.com", "b@example.com"],
-                "permalink": "https://calendar.example.com/e1",
-            }
+            meeting("e1", "Pod Steering", "09:00", "10:00"),
+            meeting("e2", "Vendor call", "09:30", "10:30"),
+            meeting("e3", "Retro", "14:00", "15:00"),
         ],
         "slack": [],
         "gmail": [],
@@ -238,13 +247,18 @@ def test_a_light_morning_is_byte_identical(tmp_path):
     whole = run.render("morning", **kwargs, log=log, full=True)
     logged = EventLog.open(log).recorded(run.MORNING_FIT)
 
-    assert fitted == whole
     assert [row["summary"].endswith("; fits whole") for row in logged] == [True], (
         "a morning that fits is still logged, once, and --full logs nothing"
     )
     assert budget.THREAD_MARK not in fitted
     assert not any(line.startswith("- +") for line in fitted.splitlines()), "nothing was cut"
-    assert "https://calendar.example.com/e1" in fitted, "a light day keeps each meeting's own link"
+    clash = next(line for line in fitted.splitlines() if "which one are you in?" in line)
+    assert "Pod Steering" in clash and "Vendor call" in clash
+    assert "Retro" not in fitted, "a meeting that needs nothing from him is on his calendar"
+    assert "owed to you" not in fitted and "watch" not in fitted
+    assert "owed to you (2)" in whole and "https://calendar.example.com/e3" in whole, (
+        "--full still prints everything"
+    )
 
 
 @pytest.mark.parametrize(
@@ -572,10 +586,10 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
     """Read-only: the log, State.md and the gave-up record are as the fitted run left them.
 
     At 13:43, after the morning's fitted run: by then meetings have ended, so a
-    --full that projected State.md or taught the directory would show here."""
+    --full that wrote State.md or taught the directory would show here."""
     log = tmp_path / "events.db"
     folder = hm.folder(tmp_path / "now")
-    _heavy_render(tmp_path / "now", hm.EARLY, log=log, write_state=True, state=folder)
+    _heavy_render(tmp_path / "now", hm.EARLY, log=log, state=folder)
     _seed_gave_up(tmp_path, log)
     before, state = _row_counts(log), folder.state_path.read_bytes()
 
@@ -598,7 +612,6 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
         state=folder,
         log=log,
         full=True,
-        write_state=True,
     )
 
     assert len(full) > budget.PUSH_BUDGET * 5, "--full is the unfitted render"
@@ -607,48 +620,39 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
     assert "Booked after the morning run" in full
     assert _row_counts(log) == before, "--full wrote to the event log"
     assert folder.state_path.read_bytes() == state, "--full wrote State.md"
-    fitted = _heavy_render(tmp_path / "now", hm.LATE, log=log, write_state=True, state=folder)
-    assert "gave up on notes" in fitted, "--full used up tomorrow's gave-up rows"
-    assert folder.state_path.read_bytes() != state, (
-        "the fitted run should project, or this is vacuous"
+    _heavy_render(tmp_path / "now", hm.LATE, log=log, state=folder)
+    assert len(EventLog.open(log).recorded(run.GAVE_UP)) == 5, (
+        "--full used up the gave-up rows the fitted run records"
     )
 
 
-@pytest.mark.parametrize("mentions", [8, 20], ids=["7-oct-overnight", "heavy-overnight"])
-def test_gave_up_is_said_once_and_every_title_is_said(tmp_path, mentions):
-    """A title the posts name is recorded; one they only count is named on a later morning.
-    A heavy overnight fills the reply first, and still the titles get said."""
+def test_gave_up_is_recorded_once_and_never_posted(tmp_path):
+    """A gap past the horizon needs nothing from him, so the DM never names it
+    (budget.for_the_dm); the first morning records every one, so the
+    remembered gaps stay bounded and no later morning carries them."""
     log = tmp_path / "events.db"
     count = 60
     _seed_gave_up(tmp_path, log, count=count)
-    titles = {f"Retired series {i}": f"old{i}" for i in range(count)}
+    titles = [f"Retired series {i}" for i in range(count)]
 
-    said: set[str] = set()
-    mornings = 0
-    while len(said) < count and mornings < 8:
-        text = _heavy_render(
-            tmp_path / f"d{mornings}",
-            hm.EARLY + timedelta(days=mornings),
-            log=log,
-            mentions=mentions,
-        )
-        head, thread = budget.split_parts(text)
-        named = {title for title in titles if f"- {title} (" in text}
-        recorded = {p["id"] for p in EventLog.open(log).recorded(run.GAVE_UP)}
+    text = _heavy_render(tmp_path / "d0", hm.EARLY, log=log, mentions=20)
+    head, thread = budget.split_parts(text)
+    recorded = {p["id"] for p in EventLog.open(log).recorded(run.GAVE_UP)}
 
-        assert len(head) <= budget.PUSH_BUDGET and len(thread) <= budget.PUSH_BUDGET
-        assert named, f"morning {mornings} named no gave-up title while {count - len(said)} wait"
-        assert not named & said, "a title was said twice"
-        said |= named
-        assert recorded == {titles[title] for title in said}, "recorded is not what was said"
-        if len(said) < count:
-            assert "named in a later brief" in thread, "the rest were dropped without a word"
-        mornings += 1
-
-    assert len(said) == count, f"{count - len(said)} titles were never named"
-    assert mornings > 1, "the fixture should hold some titles to a later morning"
-    after = _heavy_render(tmp_path / "after", hm.EARLY + timedelta(days=mornings), log=log)
-    assert "gave up on notes" not in after
+    assert len(head) <= budget.PUSH_BUDGET and len(thread) <= budget.PUSH_BUDGET
+    assert not any(title in text for title in titles), "a gave-up title reached the DM"
+    assert "gave up on notes" not in text
+    assert recorded == {f"old{i}" for i in range(count)}, "every gap was recorded as given up"
+    later = run.render(
+        "morning",
+        now=hm.EARLY + timedelta(days=1),
+        identities=hm.IDENTITIES,
+        payloads=hm.payloads(),
+        state=hm.folder(tmp_path / "d1"),
+        log=log,
+        full=True,
+    )
+    assert "gave up on notes" not in later, "a recorded gap came back"
 
 
 def _refuse(*args, **kwargs):
@@ -657,41 +661,11 @@ def _refuse(*args, **kwargs):
     )
 
 
-def test_a_state_md_refusal_still_fits(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, "_project", _refuse)
-    text = _heavy_render(tmp_path, hm.LATE, log=tmp_path / "events.db", write_state=True)
-    head, _ = budget.split_parts(text)
-    refusal = next(
-        line for line in head.splitlines() if line.startswith("- couldn't update State.md")
-    )
-
-    assert len(head) <= budget.PUSH_BUDGET
-    assert refusal.startswith("- couldn't update State.md: the file changed")
-    assert refusal.endswith("Nothing was written.") and "..." not in refusal, "the refusal was cut"
-    assert unsourced_claims(head) == []
-
-
-def test_a_light_morning_keeps_the_refusal_whole(tmp_path, monkeypatch):
-    """Contract 1 covers the footer too: a morning that fits is not edited."""
-    monkeypatch.setattr(run, "_project", _refuse)
-    text = run.render(
-        "morning",
-        now=hm.EARLY,
-        identities=hm.IDENTITIES,
-        payloads={"calendar": [], "slack": [], "gmail": [], "vault": ""},
-        state=hm.folder(tmp_path, owed=1, watch=0),
-        log=tmp_path / "events.db",
-        write_state=True,
-    )
-    refusal = next(line for line in text.splitlines() if "couldn't update State.md" in line)
-
-    assert "..." not in refusal and refusal.endswith("Nothing was written.")
-
-
 def test_main_posts_only_the_push_and_logs_the_summary(tmp_path, monkeypatch, capsys):
     """The CLI on the real clock: the payload's meetings are another day's, but
-    the heavy State.md alone overflows, so the fit still has to act. A run whose
-    stderr is not a terminal - a scheduled one - prints nothing but the push."""
+    the heavy week's 🔴 and overnight alone overflow, so the fit still has to
+    act. A run whose stderr is not a terminal - a scheduled one - prints
+    nothing but the push."""
     vault = tmp_path / "vault"
     (tmp_path / ".env").write_text(
         f"SLACK_USER_PRINCIPAL=UPRINCIPAL1\nEMAIL_PRINCIPAL=principal@example.com\nVAULT_ROOT={vault}\n",
@@ -713,7 +687,7 @@ def test_main_posts_only_the_push_and_logs_the_summary(tmp_path, monkeypatch, ca
     assert len(head) <= budget.PUSH_BUDGET
     assert out.err == "", "a scheduled run's stderr can be merged into the post"
     assert len(logged) == 1 and logged[0]["summary"].startswith("morning push: ")
-    assert budget.STATE_PATH in logged[0]["summary"], "the summary names where cut rows live"
+    assert "-> the thread" in logged[0]["summary"], "the summary names where cut rows live"
 
     assert out.out.count(budget.THREAD_MARK) == 1, "the CLI dropped the threaded reply"
     assert budget.split_parts(out.out.rstrip("\n"))[1].startswith("overnight, the rest")
@@ -853,3 +827,104 @@ def test_a_reply_one_row_over_counts_the_one_it_drops():
     assert none == {} and gone == {"overnight": 1}
     assert f"- +1 more, {NOT_SHOWN} - still in slack and gmail" in thread
     assert "overnight 2 -> the thread, 1 -> still in slack and gmail" in fitted.summary()
+
+
+# --------------------------------------------------------------------------
+# what the DM is for (his call, 2026-12-14): budget.for_the_dm
+# --------------------------------------------------------------------------
+
+
+def _event(key, start, end, *, status="accepted"):
+    return {
+        "id": key,
+        "summary": key,
+        "start": hm._at(*start),
+        "end": hm._at(*end),
+        "response_status": status,
+        "permalink": f"https://calendar.example.com/{key}",
+    }
+
+
+def _assembled(sections, events=()):
+    return Brief(
+        day=hm.DAY,
+        header="morning. wed oct 7 - 4 meetings",
+        sections=tuple(sections),
+        unreachable=("granola",),
+        events=tuple(events),
+    )
+
+
+def test_the_dm_keeps_only_what_needs_him():
+    every = [
+        Section("meetings (4)", ("- 9:00 x (https://c.example.com/1)",), key="meetings"),
+        Section("top of the note (1005-1009)", ("- 🔴 ship it (Weekly/1005.md#L3)",), key="note"),
+        Section("owed to you (1)", ("- vp-ai · a thing (https://s.example.com/1)",), key="owed"),
+        Section("owed by you (1)", ("- you · a step (https://s.example.com/2)",), key="owed-by"),
+        Section("shipping", ("- a commit (https://github.example.com/1)",), key="shipping"),
+        Section("watch", ("- a job (https://s.example.com/3)",), key="watch"),
+        Section("meetings w/ no notes (1)", ("- Retro - no note found",), key="gaps"),
+    ]
+    events = [_event("Steering", (9, 0), (10, 0)), _event("Vendor", (9, 30), (10, 30))]
+
+    cut = budget.for_the_dm(_assembled(every, events))
+
+    assert [s.key for s in cut.sections] == ["meetings", "note"]
+    assert set(budget.DM_SECTIONS) >= {s.key for s in cut.sections}
+    assert cut.header == "morning. wed oct 7 - 4 meetings", "the header still counts the day"
+    assert cut.unreachable == ("granola",), "a dead source still gets its line"
+    assert cut.events == (), "the fit cannot repack the whole day back in"
+
+
+def test_meetings_become_the_clashes_alone():
+    events = [
+        _event("Steering", (9, 0), (10, 0)),
+        _event("Vendor", (9, 30), (10, 30)),
+        _event("Invite", (14, 0), (15, 0), status="needsAction"),
+        _event("Retro", (14, 30), (15, 30)),
+        _event("Lunch", (12, 0), (12, 30)),
+    ]
+    meetings = Section("meetings (5)", ("- whole list",), key="meetings")
+
+    (clashes,) = budget.for_the_dm(_assembled([meetings], events)).sections
+
+    assert clashes.heading == "to settle today (1)"
+    (line,) = clashes.lines
+    assert "Steering" in line and "Vendor" in line and "which one are you in?" in line
+    assert "Lunch" not in line and "Retro" not in line
+    assert "haven't accepted" not in line, "an unanswered invite is not his clash to settle"
+
+
+def test_a_calm_calendar_leaves_no_meetings_section():
+    events = [_event("Steering", (9, 0), (10, 0)), _event("Retro", (14, 0), (15, 0))]
+    meetings = Section("meetings (2)", ("- whole list",), key="meetings")
+
+    assert budget.for_the_dm(_assembled([meetings], events)).sections == ()
+
+
+def test_overnight_keeps_only_someones_words():
+    overnight = Section(
+        "overnight (4)",
+        (
+            claim("VP-AI", "https://s.example.com/archives/C1/p1", quote="how sure are we?"),
+            claim(brief.NOTES_LANDED, "https://mail.example.com/1", quote="Pod Steering"),
+            claim("Claude", "https://s.example.com/archives/C2/p2"),
+            claim("someone", "https://s.example.com/archives/C3/p3", quote="can you look"),
+        ),
+        key="overnight",
+    )
+
+    (kept,) = budget.for_the_dm(_assembled([overnight])).sections
+
+    assert kept.heading == "overnight (2)"
+    assert [line.split(":")[0] for line in kept.lines] == ["- VP-AI", "- someone"]
+
+
+def test_todays_heavy_morning_fits_without_a_chase_row(tmp_path):
+    text = _heavy_render(tmp_path, hm.EARLY, log=tmp_path / "events.db")
+    head, _ = budget.split_parts(text)
+
+    assert len(head) <= budget.PUSH_BUDGET
+    for heading in ("owed to you", "owed by you", "shipping", "watch", "w/ no notes", "gave up"):
+        assert heading not in text, f"{heading} reached the DM"
+    assert unsourced_claims(head) == [] and voice_violations(head) == []

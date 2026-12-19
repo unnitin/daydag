@@ -27,7 +27,7 @@ flowchart TB
     PULSE["Engineering pulse<br/>§3.7"]
     ING["Meeting-note ingestion<br/>§3.3"]
     CHASE["Open-loop chaser<br/>§3.4"]
-    BRIEF["Briefs — morning / EOD / week-ahead<br/>§3.1 §3.5 §3.6"]
+    BRIEF["Briefs — morning / EOD<br/>§3.1 §3.5"]
   end
 
   subgraph ST["State"]
@@ -75,7 +75,7 @@ The gap the existing routines leave: **everything between Fridays.** They are we
 1. **Open loops** — a question asked and owed an answer, an ask assigned to a named person, a job running. Each carries an owner, a verbatim quote, a permalink, and a clock.
 2. **Ingestion** — meeting notes classified into commitments / assigned asks / decisions / noise, written back to the artifacts their owners permit.
 3. **Engineering pulse** — repo, CI, and board state, joined on ticket keys across Slack, PRs and notes. Not a loop of its own; a pre-step that three pushes consume.
-4. **The daily rhythm** — morning brief, EOD wrap, Sunday week-ahead.
+4. **The daily rhythm** — morning brief, EOD wrap. The week's shape is `weekly-planning`'s (Friday).
 
 ## Source access — how the reads actually work
 
@@ -135,7 +135,7 @@ So the link is a ledger, and calendar is the driver.
 1. **Every qualifying event gets a row** at the start of the day — from the day-by-day calendar pull, keyed on `(event id, instance start)` so recurring 1:1s are distinct rows. Qualifying means **not declined**, ≥2 attendees, not OOO/focus/hold. Requiring *accepted* dropped 61% of real meetings when measured against five days of live calendar (#2) - most invites are never answered.
 2. **Ingestion attaches, it doesn't discover.** Each sweep (every 30 min through the working day, #168) tries to match unattached rows against Gemini mail from `gemini-notes@google.com`, the Notion DB, and Granola. Matching is title-first: Gemini's subject is structured (`Notes: "<title>" <date>`), so an exact title match settles it outright. Only when the title matches zero or several rows does it fall back to scoring - arrival inside `[event end - 45 min, event end + the source's window]` · fuzzy title · attendee overlap. The lower bound is negative because meetings finish early and Gemini writes up when they actually end; the upper bound is per-source and wide - 18h for Gemini - because the lag is generation, not delivery (`ledger.ARRIVAL_WINDOW`). High score attaches; **ambiguous surfaces rather than guesses** (invariant 5) — two 1:1s back to back with near-identical titles is the case that breaks naive matching.
 3. **A row stays open across sweeps.** Notion lands ~a week late, so an unmatched row is re-checked, not closed. A late note attaches when it arrives and the gap closes, which is why the ledger lives in the event log rather than being derived fresh each run. (The queue that also re-ran ingestion for a late note had no reader and was retired on 2026-11-21.)
-4. **Unmatched by the next morning becomes a brief line** — "tue: 3 meetings w/ no notes — X, Y, Z. recorded anywhere?" That is the actual guarantee. Not that every meeting has notes; that a missing one is *visible* the next morning instead of discovered a month later.
+4. **Unmatched by the next morning is visible** — "tue: 3 meetings w/ no notes — X, Y, Z. recorded anywhere?" in the whole render (`render morning --full`) and the notes-gaps in `State.md`. That is the actual guarantee. Not that every meeting has notes; that a missing one can be found the next morning instead of discovered a month later. The DM stopped carrying the list on 2026-12-14 (his call): it needs nothing from him that morning (SPEC 3.1, "What the DM carries").
 5. **The ledger is also prep's input** (§3.2: `prep.prep_worthy` narrows its rows, nothing re-qualifies them) and the OOO detector - same rows, already pulled.
 
 Ledger rows live in the event log. `DayDAG/State.md` shows only the open gaps, so the markdown stays short and hand-editable.
@@ -146,7 +146,7 @@ The vault side and the event log are not redundant — they carry opposite requi
 
 | | the `DayDAG/` folder | local event log |
 |---|---|---|
-| holds | chase list, watch items, snoozes, open notes-gaps, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
+| holds | chase list, watch items, snoozes, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
 | shape | markdown, hand-editable, small | SQLite, append-mostly, unbounded |
 | why | Nitin corrects it directly; it is the reason this isn't a black box | markdown cannot answer a question over history - what was already filed, which run came last - and five scheduled loops writing one file with no locking is a lost update |
 | location | the vault | **outside the vault** — `~/.local/state/`, next to the git mirrors; iCloud syncs whole files and a WAL touched from two devices corrupts |
@@ -161,7 +161,7 @@ Everything DayDAG writes into the vault lives under one top-level folder, not sc
 Create Music Group/
   DayDAG/
     README.md          # what this folder is, what writes each file — read this first
-    State.md           # chase list · watch items · snoozes · open notes-gaps  (agent-written, hand-correctable)
+    State.md           # chase list · watch items · snoozes  (agent-written, hand-correctable)
     Decisions.md       # pending decisions; Nitin answers in place              (both write it)
     Watchlist.md       # repos · Jira projects · channels · prep rules           (config; Nitin's, agent proposes)
     Style.md           # what feedback taught, one rule per row with scope and lifetime (Nitin's; agent appends `inferred` rows)
@@ -225,7 +225,6 @@ session, which is what makes scheduling a design question rather than a crontab.
 | Fri 08:00 | pod update finalize | existing routine |
 | Fri 13:00 | weekly planning + progress | existing routine |
 | weekly | VP feedback scan | existing routine — **fed, never absorbed** |
-| Sun 17:25 → 17:30 | pulse → week-ahead | DayDAG |
 | weekdays 07:13, builds two working days before any meeting of five or fewer w/ the Sponsor (declined or cancelled ones included) or on the 1:1's two-week cadence; applies his go on big changes to the staged build the next morning | progress website and backpocket refresh: each area's goal, the team's progress and his own contribution over the last two weeks, Gantts from live sources, the pyramid summary, the business plan, talking points, feedback questions; built on a staged copy, fact-checked by fresh agents, staged for a session to publish (a headless run has no artifact tools); DM; the session drafts the Gmail update when the call is off | `progress-site` - runs today, see USAGE "The day-before progress site" (the weekend deck refresh and the Claude Doc version it replaced are retired) |
 
 Five DayDAG schedules, not six: the pulse is a pre-step of three of them.
@@ -243,7 +242,7 @@ The scheduling table says when the agent *runs*. This says when it **expects som
 
 | Class | Examples | Reply expected | Timing |
 |---|---|---|---|
-| **Push, FYI** | morning brief, EOD wrap, Sunday week-ahead, `shipping` block | none | scheduled only |
+| **Push, FYI** | morning brief, EOD wrap, `shipping` block | none | scheduled only |
 | **Push, decision** | every draft; "close this loop?"; proposed Workstreams diff; a surfaced discrepancy | yes, per item | **batched onto the next scheduled push** |
 | **Pull** | `sweep` `prep` `find` `draft` `status` `ship` `sprint` `done` `add` `snooze` | it's a conversation | whenever Nitin starts one |
 

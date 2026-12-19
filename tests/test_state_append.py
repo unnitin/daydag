@@ -1,7 +1,7 @@
 """`State.md` is the record, and the writer appends to it (#130).
 
 The file used to be a projection: every loop rendered `chase`, `watch` and
-`notes_gaps` from what that one run derived and wrote the result over whatever
+`notes_gaps` (both since retired) from what that one run derived and wrote the result over whatever
 was there. On 2026-09-14 the first real `eod --write-state` run derived none of
 the three and truncated a hand-written chase list to 41 bytes.
 
@@ -217,14 +217,6 @@ def test_a_struck_item_is_never_re_added_or_un_struck(folder):
     assert "~~vp-data · answer on the Rich call" in text, "the strike was removed"
 
 
-def test_notes_gaps_append_the_same_way(folder):
-    folder.update_state(notes_gaps=["Pod Steering"])
-
-    text = folder.read_state()
-    assert "nightly ingest job, since the schema change" in text, "the hand-written watch item went"
-    assert "Pod Steering" in text
-
-
 # -- the gate that already worked, which must go on working ------------------
 
 
@@ -241,7 +233,6 @@ def test_a_private_item_is_still_filtered_on_the_append_path_when_rule_7_is_on(f
 
     folder.update_state(
         chase=[{"key": "P-1", "owner": "vp-data", "ask": marker, "sensitivity": "private"}],
-        notes_gaps=[{"title": marker, "sensitivity": "private"}],
     )
 
     leaked = [
@@ -411,10 +402,21 @@ def test_a_run_that_cannot_write_state_costs_one_line_not_the_whole_push(tmp_pat
     monkeypatch.setattr(StateDoc, "render", lambda self: "# State\n")
 
     text = run.render(
-        "morning",
+        "ingest",
         now=datetime(2026, 9, 7, 13, 40, tzinfo=UTC),
         identities=Identities.from_file(env),
-        payloads={"calendar": [], "slack": [], "gmail": [], "vault": ""},
+        payloads={
+            "calendar": [],
+            "gmail": [
+                {
+                    "id": "m1",
+                    "subject": "lunch?",
+                    "date": "2026-09-07T10:00:00-07:00",
+                    "body": "hi",
+                    "permalink": "https://example.invalid/m1",
+                }
+            ],
+        },
         log=tmp_path / "events.db",
         write_state=True,
     )
@@ -465,22 +467,6 @@ def test_two_identical_items_in_one_call_are_filed_once(folder):
     folder.update_state(chase=[item, item])
 
     assert folder.read_state().count("compute consolidation") == 1
-
-
-def test_a_short_notes_gap_is_matched_as_a_whole_line_in_its_own_section(folder):
-    """A notes gap titled `1:1` or `Standup` is an ordinary calendar summary. A
-    substring test is satisfied by any line anywhere in the file - the run log,
-    a sub-bullet, a struck row - and the gap is then silently never reported.
-    Nor is a watch item he wrote as `1:1` the same fact: the match is scoped
-    to `Notes gaps`, so the gap is still filed beside it."""
-    folder.state_path.write_text(
-        "# State\n\n## Chase list\n\n- prep for the 1:1 with the CFO\n\n## Watch items\n\n- 1:1\n",
-        encoding="utf-8",
-    )
-
-    folder.update_state(notes_gaps=["1:1"])
-
-    assert folder.read_state().count("- 1:1") == 2, folder.read_state()
 
 
 def test_an_appended_item_reads_back_as_one_item_not_three(folder):

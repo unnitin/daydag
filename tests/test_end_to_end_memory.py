@@ -58,6 +58,19 @@ def _payloads(calendar=(), vault=""):
     return {"calendar": list(calendar), "slack": [], "gmail": [], "vault": vault}
 
 
+#: One mail that is not a meeting note: enough for an ingest sweep to run (an
+#: empty inbox returns before filing anything) without placing a note.
+ONE_MAIL = [
+    {
+        "id": "m1",
+        "subject": "lunch?",
+        "date": "2026-09-07T10:00:00-07:00",
+        "body": "hi",
+        "permalink": "https://example.invalid/m1",
+    }
+]
+
+
 # --------------------------------------------------------------------------
 # the differentiator: a gap created today, reported tomorrow
 # --------------------------------------------------------------------------
@@ -84,6 +97,7 @@ def test_a_meeting_today_is_a_notes_gap_tomorrow(home):
         identities=home["identities"],
         payloads=_payloads(),
         log=home["log"],
+        full=True,
     )
 
     assert "Pod Steering" in tomorrow, (
@@ -120,6 +134,7 @@ def test_a_meeting_that_did_produce_a_note_is_not_a_gap(home):
             "vault": "",
         },
         log=home["log"],
+        full=True,
     )
 
     assert "no note found" not in tomorrow, (
@@ -135,6 +150,7 @@ def test_without_a_log_each_run_still_works_and_simply_remembers_nothing(home):
         now=MONDAY,
         identities=home["identities"],
         payloads=_payloads(calendar=[_meeting(MONDAY, "Pod Steering", "e1")]),
+        full=True,
     )
 
     assert text.strip()
@@ -158,6 +174,7 @@ def test_a_hand_written_chase_item_reaches_the_brief(home):
         identities=home["identities"],
         payloads=_payloads(),
         log=home["log"],
+        full=True,
     )
 
     assert "compute consolidation" in text, f"State.md was not read:\n{text}"
@@ -166,17 +183,18 @@ def test_a_hand_written_chase_item_reaches_the_brief(home):
 def test_a_private_chase_item_never_reaches_the_vault_through_the_runner_when_rule_7_is_on(
     home, withholding
 ):
-    """The runner writes `State.md` back, so it inherits the one `_visible`
-    gate - or it becomes a second writer with its own idea of the rules.
+    """The runner writes `State.md` back (`render ingest --write-state`), so it
+    inherits the one `_visible` gate - or it becomes a second writer with its
+    own idea of the rules.
     Under the rule-7 switch since #180; see the sibling below for the default."""
     log = EventLog.open(home["log"])
     log.record(CHASED, sensitivity="private", owner="VP-AI", ask="SECRET-ASK", key="k1")
 
     run.render(
-        "morning",
+        "ingest",
         now=MONDAY,
         identities=home["identities"],
-        payloads=_payloads(),
+        payloads={**_payloads(), "gmail": ONE_MAIL},
         log=home["log"],
         write_state=True,
     )
@@ -196,10 +214,10 @@ def test_a_private_chase_item_reaches_state_md_through_the_runner_by_default(hom
     log.record(CHASED, sensitivity="private", owner="VP-AI", ask="SECRET-ASK", key="k1")
 
     run.render(
-        "morning",
+        "ingest",
         now=MONDAY,
         identities=home["identities"],
-        payloads=_payloads(),
+        payloads={**_payloads(), "gmail": ONE_MAIL},
         log=home["log"],
         write_state=True,
     )
@@ -254,6 +272,7 @@ def test_a_note_that_arrived_today_matches_todays_meeting(home):
             "vault": "",
         },
         log=home["log"],
+        full=True,
     )
 
     assert "no note found" not in text, (
@@ -282,13 +301,17 @@ def _at(day: datetime, hour: int, summary: str, event_id: str, **extra):
     return {**base, **extra}
 
 
-def _render(home, loop, now, calendar=()):
+def _render(home, loop, now, calendar=(), *, full=False):
+    """One run. ``full`` reads what it reports from the whole render: the DM
+    leaves notes gaps and the chase list out (budget.for_the_dm), and a full
+    render writes nothing back, so only the run whose report is read uses it."""
     return run.render(
         loop,
         now=now,
         identities=home["identities"],
         payloads=_payloads(calendar=calendar),
         log=home["log"],
+        full=full,
     )
 
 
@@ -336,7 +359,7 @@ def test_the_2026_09_25_replay_leaves_only_the_meeting_that_really_has_no_note(h
     ]
     # The wrap does not list gaps itself; the next morning reads what it left.
     _render(home, "eod", FRIDAY_EVENING, evening)
-    tomorrow = _render(home, "morning", SATURDAY)
+    tomorrow = _render(home, "morning", SATURDAY, full=True)
 
     gaps = _gap_lines(tomorrow)
     assert len(gaps) == 1 and "Interview" in gaps[0], "\n".join(gaps) or tomorrow
@@ -346,7 +369,7 @@ def test_absence_from_a_day_that_was_not_fetched_is_not_evidence(home):
     """Tuesday's morning fetches Tuesday. Monday's meeting not being in it
     says nothing about Monday."""
     _render(home, "morning", MONDAY, [_at(MONDAY, 9, "Pod Steering", "e1")])
-    tuesday = _render(home, "morning", TUESDAY, [_at(TUESDAY, 9, "Other sync", "e2")])
+    tuesday = _render(home, "morning", TUESDAY, [_at(TUESDAY, 9, "Other sync", "e2")], full=True)
     assert "Pod Steering" in tuesday
 
 
@@ -362,7 +385,7 @@ def test_an_overnight_event_from_tomorrows_fetch_does_not_prove_today_was_fetche
         "end": TUESDAY.replace(hour=2, minute=0).isoformat(),
     }
     _render(home, "eod", MONDAY.replace(hour=18), [pod, red_eye])
-    assert "Pod Steering" in _render(home, "morning", TUESDAY)
+    assert "Pod Steering" in _render(home, "morning", TUESDAY, full=True)
 
 
 def test_the_evening_does_not_remember_tomorrows_meetings(home):
@@ -370,14 +393,8 @@ def test_the_evening_does_not_remember_tomorrows_meetings(home):
     become a permanent gap."""
     _render(home, "eod", MONDAY.replace(hour=18), [_at(TUESDAY, 9, "Tomorrow's sync", "e9")])
     assert _meetings(home) == []
-    wednesday = _render(home, "morning", TUESDAY + timedelta(days=1))
+    wednesday = _render(home, "morning", TUESDAY + timedelta(days=1), full=True)
     assert "Tomorrow's sync" not in wednesday
-
-
-def test_the_week_ahead_remembers_nothing_from_next_week(home):
-    sunday = MONDAY - timedelta(days=1)
-    _render(home, "week-ahead", sunday, [_at(MONDAY, 9, "Monday sync", "e8")])
-    assert _meetings(home) == []
 
 
 def test_rendering_the_same_day_three_times_records_each_meeting_once(home):
@@ -393,7 +410,7 @@ def test_a_changed_snapshot_is_recorded_so_the_latest_one_wins(home):
     _render(home, "morning", MONDAY, [meeting])
     _render(home, "morning", MONDAY.replace(hour=18), [{**meeting, "notes_attached": True}])
     assert len(_meetings(home)) == 2
-    assert "Pod Steering" not in _render(home, "morning", TUESDAY)
+    assert "Pod Steering" not in _render(home, "morning", TUESDAY, full=True)
 
 
 def test_a_meeting_that_comes_back_after_vanishing_is_a_row_again(home):
@@ -403,7 +420,7 @@ def test_a_meeting_that_comes_back_after_vanishing_is_a_row_again(home):
     _render(home, "morning", MONDAY, [meeting, other])
     _render(home, "morning", MONDAY.replace(hour=12), [other])
     _render(home, "morning", MONDAY.replace(hour=18), [meeting, other])
-    assert "Pod Steering" in _render(home, "morning", TUESDAY)
+    assert "Pod Steering" in _render(home, "morning", TUESDAY, full=True)
 
 
 def test_a_gap_past_the_horizon_is_given_up_on_once_then_dropped(home):
@@ -411,12 +428,16 @@ def test_a_gap_past_the_horizon_is_given_up_on_once_then_dropped(home):
     once, as a decision for him, then stop repeating it forever."""
     _render(home, "morning", MONDAY, [_at(MONDAY, 9, "Pod Steering", "e1")])
 
-    inside = _render(home, "morning", MONDAY + timedelta(days=10))
+    inside = _render(home, "morning", MONDAY + timedelta(days=10), full=True)
     assert any("Pod Steering" in line for line in _gap_lines(inside))
 
-    past = _render(home, "morning", MONDAY + timedelta(days=12))
+    past = _render(home, "morning", MONDAY + timedelta(days=12), full=True)
     assert not any("Pod Steering" in line for line in _gap_lines(past))
     assert "gave up" in past and "Pod Steering" in past, past
 
-    later = _render(home, "morning", MONDAY + timedelta(days=13))
+    # The DM no longer names it (budget.for_the_dm); the morning that runs
+    # records it as given up all the same, so it is not carried forever.
+    dm = _render(home, "morning", MONDAY + timedelta(days=12))
+    assert "Pod Steering" not in dm
+    later = _render(home, "morning", MONDAY + timedelta(days=13), full=True)
     assert "Pod Steering" not in later

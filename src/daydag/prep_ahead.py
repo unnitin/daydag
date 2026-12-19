@@ -27,7 +27,7 @@ CONTRACTS
     5. Every point carries a verbatim quote and its link (`prep.Point`), and
        suggestions are labelled as suggestions and appear only for a rule
        whose recipe asks for them. An unreadable deck is one line.
-    6. DM only. This returns text; `daydag.delivery` is the only sender.
+    6. DM only. This returns text; nothing in the package sends.
 
 ROW GRAMMAR (one bullet per rule, fields split by `·` - never `|`, titles carry it)
     - title: Pod Steering · deck · day before

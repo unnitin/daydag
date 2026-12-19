@@ -1,6 +1,6 @@
 ---
 name: daily-loops
-description: "Run a DayDAG loop for Nitin - morning brief, EOD wrap, Sunday week-ahead, meeting-note ingestion, open-loop chase, engineering pulse - or an on-demand command (sweep / prep / find / draft / status / ship / sprint / done / add / snooze). Use for \"run my morning\", \"what's owed to me\", \"ingest today's notes\", \"chase\", \"what shipped\", \"wrap up the day\", \"week ahead\". Do NOT use for the Friday planning + progress ritual (that's weekly-planning-and-progress) or the private VP feedback log (that's weekly-feedback-scan)."
+description: "Run a DayDAG loop for Nitin - morning brief, EOD wrap, meeting-note ingestion, open-loop chase, engineering pulse - or an on-demand command (sweep / prep / find / draft / status / ship / sprint / done / add / snooze). Use for \"run my morning\", \"what's owed to me\", \"ingest today's notes\", \"chase\", \"what shipped\", \"wrap up the day\", \"week ahead\". Do NOT use for the Friday planning + progress ritual (that's weekly-planning-and-progress) or the private VP feedback log (that's weekly-feedback-scan)."
 daydag:
   writes:
     # The DayDAG/ vault folder and the event log. Everything else is read or
@@ -22,7 +22,7 @@ daydag:
   consumes: [plan.week-ahead, progress.weekly]
   emits: [evidence.pulse, evidence.slack, evidence.meetings]
   # ingest: every 30 min 07:00-19:00 PT, idempotent on the gmail message id (#168)
-  schedule: "weekdays 06:45, 12:15, 16:30, ingest every 30m 07:00-19:00; sun 17:30"
+  schedule: "weekdays 06:45, 12:15, 16:30, ingest every 30m 07:00-19:00"
   sensitivity: shared
 ---
 
@@ -48,7 +48,7 @@ never a stall. The scheduled morning already ran it before Claude started
 (`scripts/morning.sh`), so skip it there.
 
 1. **Re-read state.** `${VAULT_ROOT}/DayDAG/State.md` (chase list, watch items,
-   snoozes, open notes-gaps), `Decisions.md` (anything Nitin answered in place since
+   snoozes, owed by you), `Decisions.md` (anything Nitin answered in place since
    the last run - a hand edit is an event and it **wins** over derived state), and
    `Watchlist.md` (repos, Jira projects, channels). His edits are the input, not
    noise to reconcile away.
@@ -92,8 +92,8 @@ is the unfitted render, for the terminal when he asks what a "+N" hides, and
 it writes nothing a later brief reads - pass the same `--log` so it sees the
 remembered gaps and gave-up titles too. The fit's one-line summary is recorded in the event log as
 `morning_fit` and printed to stderr only in a terminal; it is never part of the
-post. Log the soak day as shipped only when the posted text is byte-for-byte
-what render printed.
+post. Record the day as shipped (`soak shipped`, see "Ending a run") only when
+the posted text is byte-for-byte what render printed.
 
 `plan` gives you one step per source. Run each one **exactly as given** - the
 query is built from `daydag.recipes`, which carries the bounds the #2 audit
@@ -208,7 +208,6 @@ which is the one thing this system does that nothing else does.
 | "ingest" / a note landed | meeting-note ingestion, §3.3 - a repeatable sweep, see below | since the last sweep |
 | "chase" / "what's owed to me" / "what's on my plate" | open-loop chaser, §3.4 - `plan chase` names one read per ask; do every one before `render` | the whole chase list, Owed by you, Decisions.md |
 | "wrap up" | EOD wrap, §3.5 | today |
-| "week ahead" | Sunday week-ahead, §3.6 | next 7 days |
 | "what shipped" / `ship` | engineering pulse, §3.7 | since the stored cursor |
 
 ### The ingest sweep, and attendance (#168)
@@ -256,11 +255,10 @@ Match the message format in the SPEC section exactly - the formats were tuned ag
 real briefs, and a redesign costs a correction round-trip. Three rules cut across all
 of them:
 
-- **The pulse is a pre-step, not a loop.** Morning brief, EOD wrap and week-ahead each
+- **The pulse is a pre-step, not a loop.** Morning brief and EOD wrap each
   run it first; don't run it twice in one pass, and don't schedule it separately.
-- **Read, don't re-derive.** Friday's `weekly-planning` output *is* the week's plan.
-  The Sunday week-ahead reports the delta since Friday; it never re-synthesises the
-  week. Same for the Goals & Progress doc.
+- **Read, don't re-derive.** Friday's `weekly-planning` output *is* the week's plan;
+  never re-synthesise the week. Same for the Goals & Progress doc.
 - **Repo evidence moves a loop, it never closes one.** A merged PR with a plausible
   title is not proof the thing he asked for landed. Mark it moved, show the diff or
   the ticket, let him close it.
@@ -348,7 +346,7 @@ U+26A0 the vault actually uses, not the emoji-presentation variant.
   sorts every line into open / answered-strike? / couldn't verify. The MORNING
   does the same for the rows it will show (#187): `plan morning` adds one
   `closure` step per Slack-cited "owed to you" / "owed by you" row the brief
-  shows, and those lines render answered (closing quote, strike it?), as-is
+  shows (in `--full`: the DM itself leaves the chase list out since 2026-12-14), and those lines render answered (closing quote, strike it?), as-is
   (read, still open) or "couldn't verify". Rows a thread cannot settle - most
   cite the meeting note they came from - are matched against `morning_sent` /
   `morning_mail_sent` (his own Slack and mail, for HIS rows) and
@@ -390,35 +388,25 @@ docstring. If it is a fact that will be stale in a month, it belongs in `referen
 
 ## Ending a run
 
-Append one line to the run log in `DayDAG/State.md`: timestamp · loop · sources
-reached · sources skipped. There is no platform observability behind this, so that
-line is the only way a silent failure is diagnosable afterwards.
-
-## While the soak is running (M2-5, #13)
-
-The morning brief is inside its five-day gate. Two extra steps, both after the
-push is on screen, both against the SAME log the run used:
+Render with `--log` and the run writes its own row to the event log (`runlog`);
+nothing goes into `DayDAG/State.md`. After the morning is posted, record it
+against the SAME log the run used - `scripts/morning.sh` checks this row so it
+never posts twice:
 
 ```sh
 python -m daydag.soak shipped --log ~/.local/state/daydag/events.db
-python -m daydag.soak note "<his words, verbatim>" --log ~/.local/state/daydag/events.db
 ```
 
-**Log every edit he asks for, in his wording, one `note` each.** That count is
-the §8 brief-fitness baseline and the thing the gate actually measures. Quote
-him rather than paraphrasing - the journal matches repeats on the text, and a
-tidied-up paraphrase reads as a different request and hides the repeat.
+## How DayDAG is doing
 
-An edit he asks on a second day is the signal that matters: SPEC §8 says
-*anything he asks twice gets folded into the skill*. `report` flags those with
-`⚠ asked twice`. When one has actually been folded in, record it, or the gate
-can never close:
+When he asks how the agents are doing, or whether the morning went out:
 
 ```sh
-python -m daydag.soak folded "<the edit>" --log ~/.local/state/daydag/events.db
-python -m daydag.soak report  --log ~/.local/state/daydag/events.db
+python -m daydag.soak report --log ~/.local/state/daydag/events.db   # --days 14 by default
 ```
 
-Do not "fix it quickly" in the renderer and skip the `note`. An unlogged edit is
-a day of the gate spent for nothing, and the churn it represents is exactly what
-the five days exist to surface while it is still cheap.
+It reads only what the runs already left: the days the morning was posted, each
+scheduled job's attempts, exit and last line per working day, and how often each
+loop was rendered. Quote its lines; read `runs/<job>-<day>.log` for the detail
+behind a failure. Never file the report in the vault - a failure line can carry
+a path or a url.

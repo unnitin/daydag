@@ -1,5 +1,11 @@
 # Skills for "Data Engineering - How we work" - design and execution plans
 
+> **Status, 2026-12-18.** Retired except D2. The `team-practices` skill never ran in three
+> months and D1 `coverage` went with it (tag `pre-value-pass-2026-12-18`). D2 `reviews` is
+> now a step of `weekly-planning`: every Friday it runs `python -m daydag.team_practices
+> reviews` on the transform repo and puts what it finds under the week's VP-Data 1:1 (his
+> call). The rest of this file is the plan as it stood, kept as the record.
+>
 > **Status, 2026-10-12.** D1 `coverage` and D2 `reviews` are built: `daydag.team_practices`
 > and the `team-practices` skill (#163). Reviewers are counted, not named, until the people
 > directory has a GitHub login (#162). Nothing triggers the skill yet; it runs when asked.
