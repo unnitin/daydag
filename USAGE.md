@@ -436,6 +436,40 @@ and one Slack write that the prompt restricts to your DM. No artifact tool and n
 `create_draft`: publishing and the email belong to the session. By hand
 any day: `/progress-site`. Log: `runs/sponsor-page-<run day>.log`.
 
+## What it cost today
+
+One DM a day, in the evening: what DayDAG's Claude Code sessions used, priced at
+API list prices. The scheduled runs (by job, from their `run_stats` rows), your
+own sessions in the repo folder (by model), and the month so far:
+
+```
+daydag today (fri 18 dec): $47.20 at api prices
+- scheduled: $0.86 - morning $0.85 (sonnet), day-cost $0.01 (haiku)
+- your sessions: $46.34 - 6 sessions, opus $40.10, fable $6.24
+- dec so far: $812.40
+```
+
+API prices are what the same tokens would cost on the API; a seat plan does not
+bill per token, so read it as a comparison between days, models and plans, not
+an invoice. `daydag.usage` reads the transcripts Claude Code keeps under
+`~/.claude/projects` for the repo's folder and calls nothing. A model missing
+from its price table (`usage.PRICES`) is counted and named, never guessed.
+
+```sh
+scripts/install-day-cost.sh             # install (after install-morning.sh); prints today so far
+scripts/install-day-cost.sh --remove    # take it off
+DAYDAG_POST=no scripts/day-cost.sh      # today's message in runs/day-cost-<day>.log, posts nothing
+python -m daydag.usage day --folder ~/Documents/repos/daydag --log ~/.local/state/daydag/events.db
+python -m daydag.usage day --date 2026-12-14 --folder ~/Documents/repos/daydag   # another day
+```
+
+It reuses "DayDAG Morning.app" and its grant: the gate (`scripts/day-cost-gate.sh`,
+copied to `~/.local/state/daydag`) opens the app with `--day-cost` hourly from 20:07
+to 23:07, every day, and stops once `runs/day-cost-<day>.done` exists. A Mac asleep
+all evening skips the day; the next month line still counts it. The post is a
+Haiku run allowed one tool, the Slack send, to your DM; each posted day is kept as a
+`day_cost` row, since Claude Code deletes transcripts after 30 days.
+
 ## Honest status
 
 The foundations are solid and heavily tested. The wiring is where the bugs are:

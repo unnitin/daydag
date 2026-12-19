@@ -96,7 +96,8 @@ GAPS - not covered here, and not pretended to be
        a live subject: a DECLARED second claim fails `python -m daydag.manifests`.
     5. The morning's DM. `scripts/morning.sh` grants the headless run
        `slack_send_message` and names the principal's DM in its prompt; no
-       code stops that call naming another channel. `daydag.delivery`, which
+       code stops that call naming another channel. `scripts/day-cost.sh`, the
+       end-of-day cost line, grants the same one tool the same way. `daydag.delivery`, which
        resolved the DM itself and refused a malformed principal id, never sent
        a message and retired 2026-12-18 (tag `pre-value-pass-2026-12-18`),
        taking its guardrails with it.
