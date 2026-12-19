@@ -43,6 +43,10 @@
 > modules to 19,428 in 29; tests from 1,660 to 1,540. Every remaining loop's output over
 > the 18 payload files is byte-identical. Guardrail cases went from 287 to 271, each with
 > no live subject, named in the PR. Restore point: tag `pre-value-pass-2026-12-18`.
+> Two more calls the same day: Amex `reconcile` and `expenses report` retired (never run),
+> and the `team-practices` skill retired with its ticket-coverage half while its review
+> check moved into `weekly-planning`, for the VP-Data 1:1. Source is now 18,945 lines,
+> tests 1,505, guardrails 270.
 
 **Refreshed 2026-10-02 against `main` at `a1497ee`.** First written 2026-09-18,
 built as a twelve-PR stack 09-18 to 09-20, parked 09-20, never merged. This
