@@ -59,6 +59,7 @@ artifact is the load-bearing rule; the rest is plumbing.
 | `people` | Who someone is - ids, title, DM, groups, how often met - with stated facts outranking inferred ones |
 | `run` | The two-phase contract that makes a loop runnable: plan the fetch, assemble the push |
 | `transcript` | A run's own Claude Code transcript as its payloads, so the agent fetches and never retypes a result; and what each scheduled run cost, as a `run_stats` row |
+| `usage` | What DayDAG's Claude Code sessions used today and this month, at API prices: scheduled runs and his own sessions, one evening DM |
 | `soak` | How DayDAG is doing: mornings posted, each scheduled job's misses and why, loop use; `shipped` stops a second post |
 | `ingestion` | SPEC §3.3's classifier: five labels, biased to precision, no write path |
 | `movement` | What the live sources say moved, proposed for confirmation - never a closure, no write path |

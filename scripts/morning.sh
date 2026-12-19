@@ -21,6 +21,8 @@ cd "${0:A:h}/.."
 # it holds this app's grant too, so no second app needs granting. exec keeps it the
 # app's child.
 if [[ "${1:-}" == "--sponsor-page" ]]; then shift; exec /bin/zsh scripts/sponsor-page.sh "$@"; fi
+# And the end-of-day cost DM (scripts/day-cost-gate.sh), under the same grant.
+if [[ "${1:-}" == "--day-cost" ]]; then shift; exec /bin/zsh scripts/day-cost.sh "$@"; fi
 
 STATE="$HOME/.local/state/daydag"
 DAY=$(date +%F)
