@@ -27,7 +27,7 @@ query over the connectors, shapes the results, renders the push. You read it in
 the terminal. Nothing is sent anywhere.
 
 That is the whole interface. `SKILL.md` maps the other phrasings ("wrap up",
-"week ahead").
+"chase").
 
 ### Expenses
 
@@ -50,13 +50,9 @@ number. Nothing is sent until you answer with a go:
 Then:
 
 > did they land                                (Rippling's replies, with the draft links)
-> report by day                                (the expense report, day by day)
-> reconcile my amex against the LA trip        (needs the activity CSV)
 
-For Amex, download the activity export first - Statements & Activity >
-Download > CSV - and drop it anywhere outside the repo; give the path. It is
-used to reconcile only: a statement line is never forwarded, Rippling needs
-the receipt. Amex, DoorDash and the like send nothing to the work mailbox, so
+A statement line is never forwarded: Ramp needs the receipt. Amex, DoorDash
+and the like send nothing to the work mailbox, so
 a receipt that lives in another account has to reach Gmail first (a filter
 that forwards it to work is the simplest route).
 
@@ -72,15 +68,14 @@ live in `reference/rippling-expenses.md`.
 | Ask | Status |
 |---|---|
 | "run my morning" | **runs, but is rewritten before sending.** Run against real data repeatedly and the notes-gap section matches hand-checked ground truth, but the render is 23,000 to 59,000 characters against Slack's 5,000 per message, so every brief since 21 Sep was rewritten by hand (#185). |
-| "week ahead" | **works.** Run against a real week (68 events); flags clashes and reads the plan of record. |
 | "wrap up" | **runs**, including the Friday planning-outcome section, which never rendered before [#95](https://github.com/unnitin/daydag/issues/95). Exercised against real payloads rather than a live Friday. |
 | "prep me for X" | **works.** Names a meeting or a person, searches 7 days, and asks which one when the name matches several. |
 | "prep tomorrow's calls" / `prep-ahead` | **runs**, new in [#171](https://github.com/unnitin/daydag/issues/171). Evening, with the wrap: preps the next working day's calls that match `## Prep rules` in `DayDAG/Watchlist.md`. Checked against Monday 9/28's real calendar; not yet run end to end. |
 | "ingest", "chase", "what shipped" | **run**, newly wired in [#95](https://github.com/unnitin/daydag/issues/95). `chase` reads `State.md`; `ship` needs a Pulse built from the mirrors: pass `--mirrors` (and `--log`, so the cursors persist). |
 | "file my receipts" | **runs**, new 2026-10-15 (`expenses` skill). Uber parsed against his real mail; the forward to Rippling's receipts inbox is unverified until the first one is seen landing, so the first run sends one and checks. |
 
-All eight loops the skill advertises are now reachable. Two — morning and
-week-ahead — have been checked against real data end to end; the rest have run,
+All seven loops the skill advertises are now reachable. One — the morning — has
+been checked against real data end to end; the rest have run,
 which is not the same thing.
 
 ## One-time setup
@@ -112,8 +107,9 @@ Outside the vault, deliberately: the vault is plaintext on every synced device,
 and iCloud corrupts a SQLite WAL touched from two machines. Anything sensitive
 goes to the log, never the vault.
 
-`--write-state` additionally writes the chase list and notes-gaps back to
-`DayDAG/State.md` in the vault. Hand-edit it freely — it is an input,
+`render ingest --write-state` additionally files the sweep's action items to
+the chase list in `DayDAG/State.md` in the vault; notes gaps are in the morning
+DM only. Hand-edit it freely — it is an input,
 re-read before every loop, and your edits win over derived state. The write
 is atomic and a compare-and-swap: an edit you make while a run is assembling
 wins and the run says it could not write, and an iCloud-evicted `State.md` is
@@ -134,7 +130,7 @@ encodings bite, and both fail quietly in the direction of saying *less*:
 - **`vault: null`** means the weekly note does not exist. `""` means it exists
   and is empty, and renders nothing at all. Omitting the key means you could
   not reach the vault. `vault` is this week's note only; any other note the
-  plan names (next week's, for the week-ahead and the Friday wrap) goes under
+  plan names (next week's, for the Friday wrap) goes under
   `vault_notes` keyed by path, `null` for one that does not exist.
 - **`notes_attached`** on a calendar record is the notes-gap signal. Set it
   from `usp=meet_tnfm_calendar` in an attachment's `fileUrl` — not the
@@ -237,52 +233,33 @@ Payloads: `{"calendar": [...], "prep_ahead": {"<event id>": {"notes": [...],
 "deck": [...], "slack": [...], "points": [...], "ideas": [...]}}}` - each read's
 `put_under` names its key. `ideas` render only for a rule that asks for them,
 labelled as suggestions; a deck that would not open is one line.
-## The soak (passed on paper; re-runs after #185)
-
-`soak report` reads "11/5 days - passed", and the arithmetic holds. What it
-counted does not show the brief works, for three reasons (audit of 12 Oct):
-
-- **The briefs it counted were not the render.** 9 of the 10 counted days were
-  rewritten by hand, because the render overflows a Slack message (#185). The
-  renderer's own output never drew a logged edit.
-- **Logging stopped at the pass.** After 21 Sep he gave roughly 56 to 69 pieces
-  of loop feedback in chat; 2 were logged. `soak shipped` is written by the
-  agent, so a zero-edit day does not show the brief was read.
-- **A repeat is matched by exact wording.** "Check the live source before
-  reporting it open" came 14 to 16 times on 8 days and never registered as one.
-
-So #13 stays open. The gate re-runs on the rendered brief once #185 lands:
-log every reaction to a loop's output the day it is given, mark a day shipped
-only when the render went out unedited, and fold a repeat when it is the same
-idea, not only the same words. The commands are unchanged.
-
-After reading a brief:
+## How DayDAG is doing
 
 ```sh
-LOG=~/.local/state/daydag/events.db
-python -m daydag.soak shipped --log $LOG
-python -m daydag.soak note "put the clashes above the meeting list" --log $LOG
-python -m daydag.soak report  --log $LOG
+python -m daydag.soak report --log ~/.local/state/daydag/events.db    # --days N, --day YYYY-MM-DD
 ```
 
 ```
-soak: 11/5 days - passed
-  2026-09-15  13 edits
-  2026-09-17  16 edits
-  ...
-  2026-10-07  0 edits
+daydag, last 14 days (sat 5 dec to fri 18 dec)
+morning: posted 5 of 10 working days
+  tue 15 dec: 1 try, exit 1 - Claude Code is still loading your organization's settings...
+  wed 16 dec: 3 tries, no log (see runs/launchd.log)
+sponsor-page: finished 1 of 5 working days
+  last, mon 14 dec: RESULT: no answers waiting + nothing on 2026-12-16
+loops rendered: morning 5
+  not run: eod (last tue 17 nov) · prep (last tue 6 oct) · ...
 ```
 
-A repeat shows as `⚠ asked twice, fold it into the skill: <the edit>` under the days.
+It records nothing of its own. A morning counts as posted when `soak shipped`
+wrote that day's row; a scheduled job's day is read from the files its gate and
+script left in `~/.local/state/daydag/runs/` (attempts, the log's exit line and
+last line, the progress site's `RESULT:`); loop use is the run log's rows. A job
+is counted from the first day it left a file, and today only once it has tried.
 
-Say it the way you said it - the journal spots a repeat by matching the text,
-and a tidied paraphrase reads as a new request. A repeat is the useful signal,
-not the count: SPEC §8 folds anything asked twice into the skill. Once you have,
-`soak folded "<the edit>"`, or the gate stays shut.
+This replaced the five-day soak gate (#13), an edit counter that passed on
+paper while 9 of its 10 days were rewritten by hand (#185). Its `note` and
+`folded` commands retired on 2026-12-18; the rows they wrote stay in the log.
 
-The journal lives in the same event log as everything else, marked private, so
-it never reaches the vault - an edit quotes the brief, and the brief carries
-meeting titles and names.
 ## People: what it knows about who
 
 Two config values used to carry everything the system knew about people, and
@@ -305,7 +282,7 @@ it, and a correction made after someone was already observed folds the observed
 entry into the role you named.
 
 Today `prep` reads leadership from here (unioned with `PREP_LEADERSHIP`); the
-morning brief and week-ahead still read the `.env` list until #119.
+morning brief still reads the `.env` list until #119.
 
 The Slack roster and the per-person DM/group ids that used to be `.env` keys
 live here now. `.env` keeps only the principal's id, because that has to be
@@ -329,7 +306,7 @@ The morning brief runs itself at 06:43 on weekdays: a launchd job on this Mac
 starts one headless Claude Code run (`scripts/morning.sh`), which plans,
 fetches over your claude.ai connectors, renders, and posts to your DM - the
 message, and the thread reply when there is one. It can post only to your DM,
-and logs the soak day as shipped only when the post is byte-for-byte what
+and records the day as shipped only when the post is byte-for-byte what
 render printed. Only the morning is scheduled (your call, 2026-10-12); the
 other loops stay on demand.
 

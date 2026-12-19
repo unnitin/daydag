@@ -3,8 +3,8 @@
 USING IT
     python -m daydag.repos sync [--log <events.db>]
 
-    The first step of every daily and weekly recap: the morning, the wrap, the
-    week-ahead, `ship` / `sprint` / `status`, the Friday report and plan, the
+    The first step of every daily and weekly recap: the morning, the wrap,
+    `ship` / `sprint` / `status`, the Friday report and plan, the
     feedback scan, the progress document and team practices. The scheduled wrappers
     (`scripts/morning.sh`, `scripts/sponsor-page.sh`) run it before Claude
     starts, so a headless run needs no extra permission for it.

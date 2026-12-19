@@ -314,25 +314,23 @@ def test_the_scheduling_table_is_a_projection_of_the_manifests(shipped):
     assert set(shipped.schedule()) == {
         "daily-loops",
         "progress-site",
-        "team-practices",
         "weekly-feedback-scan",
         "weekly-planning-and-progress",
     }
 
 
 def test_a_sub_id_is_its_own_artifact_with_its_own_writer(shipped, shipped_manifests):
-    """`team-practices` stores rows in `daily-loops`' SQLite file and owns none of it.
+    """`expenses` stores rows in `daily-loops`' SQLite file and owns none of it.
 
     The same exact-match rule as the folder test above, over the shipped set:
-    `local:event-log/team-practices` is a distinct id, so declaring it is not a
-    second claim on `local:event-log`. That is the pattern the plan
-    (`docs/how-we-work-skills.md` §4) leans on, pinned here so it cannot become
+    `local:event-log/expenses` is a distinct id, so declaring it is not a
+    second claim on `local:event-log`. Pinned here so it cannot become
     prefix matching by accident - if ids ever match by prefix, `shipped` fails
     to load and the ownership question gets asked again rather than silently
     answered.
     """
     assert writers_of(shipped_manifests, "local:event-log") == ["daily-loops"]
-    assert writers_of(shipped_manifests, "local:event-log/team-practices") == ["team-practices"]
+    assert writers_of(shipped_manifests, "local:event-log/expenses") == ["expenses"]
     assert writers_of(shipped_manifests, "vault:DayDAG/Proposals/") == ["daily-loops"]
 
 

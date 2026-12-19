@@ -586,10 +586,10 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
     """Read-only: the log, State.md and the gave-up record are as the fitted run left them.
 
     At 13:43, after the morning's fitted run: by then meetings have ended, so a
-    --full that projected State.md or taught the directory would show here."""
+    --full that wrote State.md or taught the directory would show here."""
     log = tmp_path / "events.db"
     folder = hm.folder(tmp_path / "now")
-    _heavy_render(tmp_path / "now", hm.EARLY, log=log, write_state=True, state=folder)
+    _heavy_render(tmp_path / "now", hm.EARLY, log=log, state=folder)
     _seed_gave_up(tmp_path, log)
     before, state = _row_counts(log), folder.state_path.read_bytes()
 
@@ -612,7 +612,6 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
         state=folder,
         log=log,
         full=True,
-        write_state=True,
     )
 
     assert len(full) > budget.PUSH_BUDGET * 5, "--full is the unfitted render"
@@ -621,12 +620,9 @@ def test_full_prints_todays_render_and_writes_nothing(tmp_path):
     assert "Booked after the morning run" in full
     assert _row_counts(log) == before, "--full wrote to the event log"
     assert folder.state_path.read_bytes() == state, "--full wrote State.md"
-    _heavy_render(tmp_path / "now", hm.LATE, log=log, write_state=True, state=folder)
+    _heavy_render(tmp_path / "now", hm.LATE, log=log, state=folder)
     assert len(EventLog.open(log).recorded(run.GAVE_UP)) == 5, (
         "--full used up the gave-up rows the fitted run records"
-    )
-    assert folder.state_path.read_bytes() != state, (
-        "the fitted run should project, or this is vacuous"
     )
 
 
@@ -663,37 +659,6 @@ def _refuse(*args, **kwargs):
     raise StateNotWritable(
         "the file changed under the writer; " + "detail " * 60 + "Nothing was written."
     )
-
-
-def test_a_state_md_refusal_still_fits(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, "_project", _refuse)
-    text = _heavy_render(tmp_path, hm.LATE, log=tmp_path / "events.db", write_state=True)
-    head, _ = budget.split_parts(text)
-    refusal = next(
-        line for line in head.splitlines() if line.startswith("- couldn't update State.md")
-    )
-
-    assert len(head) <= budget.PUSH_BUDGET
-    assert refusal.startswith("- couldn't update State.md: the file changed")
-    assert refusal.endswith("Nothing was written.") and "..." not in refusal, "the refusal was cut"
-    assert unsourced_claims(head) == []
-
-
-def test_a_light_morning_keeps_the_refusal_whole(tmp_path, monkeypatch):
-    """Contract 1 covers the footer too: a morning that fits is not edited."""
-    monkeypatch.setattr(run, "_project", _refuse)
-    text = run.render(
-        "morning",
-        now=hm.EARLY,
-        identities=hm.IDENTITIES,
-        payloads={"calendar": [], "slack": [], "gmail": [], "vault": ""},
-        state=hm.folder(tmp_path, owed=1, watch=0),
-        log=tmp_path / "events.db",
-        write_state=True,
-    )
-    refusal = next(line for line in text.splitlines() if "couldn't update State.md" in line)
-
-    assert "..." not in refusal and refusal.endswith("Nothing was written.")
 
 
 def test_main_posts_only_the_push_and_logs_the_summary(tmp_path, monkeypatch, capsys):

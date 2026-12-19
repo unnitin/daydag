@@ -381,9 +381,8 @@ def closed_red_items(note: str) -> list[tuple[int, str]]:
 # --------------------------------------------------------------------------
 # State.md - read, because a hand edit wins over anything derived
 #
-# The parse itself lives in `daydag.state`, beside the writer: the week-ahead
-# loop (SPEC 3.6) reads the same hand-edited sections, and a second regex here
-# would be a second set of bugs that agree only on the easy cases.
+# The parse itself lives in `daydag.state`, beside the writer: a second regex
+# here would be a second set of bugs that agree only on the easy cases.
 # --------------------------------------------------------------------------
 
 
@@ -516,8 +515,8 @@ def overlap_clusters(events: Sequence[Mapping[str, Any]]) -> list[list[Mapping[s
 
     The other rendering of the rule `_overlap_flags` applies pairwise: a single
     day has a handful of collisions and every pair is worth a line, but across a
-    week four meetings stacked at 11:00 are six near-identical pairs for ONE
-    decision, so `week_ahead` wants the cluster. Same half-open comparison -
+    morning four meetings stacked at 11:00 are six near-identical pairs for ONE
+    decision, so the packed rows want the cluster. Same half-open comparison -
     9:00-10:00 and 10:00-11:00 are back-to-back, not a clash - held once here
     rather than spelt again in a second module.
 
@@ -717,8 +716,8 @@ def packed_meeting_rows(events: Sequence[Mapping[str, Any]], day: date) -> list[
     """The day's meetings in about a tenth of the space, each row citing the day.
 
     Every meeting is in a row, in time order. A pile-up of meetings he
-    accepted or owns - the same `overlap_clusters` the week-ahead uses, so the
-    two never disagree on what a clash is - is ONE line ending "which one are
+    accepted or owns - `overlap_clusters`, so the pairwise flags and the rows
+    never disagree on what a clash is - is ONE line ending "which one are
     you in?", where the pairwise flags spent a line per pair. An invite he has
     not answered never joins one: it packs like any other meeting, and its
     clashes are counted on one line, the rule `_overlap_flags` applies (#189).

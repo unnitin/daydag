@@ -406,9 +406,7 @@ def _all_day(shape):
 
 
 @pytest.mark.parametrize("shape", list(_ALL_DAY))
-@pytest.mark.parametrize(
-    ("loop", "hour"), [("morning", 13), ("eod", 23), ("week-ahead", 1), ("prep", 15)]
-)
+@pytest.mark.parametrize(("loop", "hour"), [("morning", 13), ("eod", 23), ("prep", 15)])
 def test_an_all_day_entry_with_attendees_never_takes_a_loop_down(
     identities, tmp_path, shape, loop, hour
 ):
@@ -718,21 +716,6 @@ def test_the_friday_eod_plan_fetches_monday_and_the_render_shows_it(identities):
     assert "10:30 Sprint demo" in text, f"monday's first meeting is missing:\n{text}"
 
 
-def test_the_week_ahead_plan_fetches_seven_days_of_next_week(identities):
-    """SKILL.md advertises "next 7 days". The plan fetched one, so the Monday
-    prep queue could only ever see a single day - and that day was in the past
-    relative to the week being previewed, so the loop rendered nothing at all.
-    """
-    days = [
-        s.detail["day"]
-        for s in run.plan("week-ahead", now=MONDAY_PT, identities=identities).steps
-        if s.source == "calendar"
-    ]
-
-    # MONDAY_PT is Mon Sep 7, so the week ahead is Mon Sep 14 - Sun Sep 20.
-    assert days == [f"2026-09-{d}" for d in range(14, 21)], days
-
-
 def test_the_morning_plan_still_fetches_exactly_one_day(identities):
     """The loop that already worked must not change shape."""
     days = [
@@ -881,7 +864,7 @@ def test_every_advertised_loop_can_be_planned(identities):
     to reach them, so asking for "chase" got a refusal naming the other three.
     This is the tripwire: the skill and the runner agree, or this fails.
     """
-    for loop in ("morning", "eod", "week-ahead", "prep", "ingest", "chase", "ship"):
+    for loop in ("morning", "eod", "prep", "ingest", "chase", "ship"):
         assert run.plan(loop, now=MONDAY_PT, identities=identities).steps or loop == "ship"
 
 
@@ -1188,34 +1171,6 @@ def test_a_meeting_with_a_start_but_no_end_can_still_sit_inside_another():
     assert len(overlap_clusters([hold, tentative])) == 1
 
 
-def test_chase_with_write_state_does_not_wipe_the_notes_gaps_a_morning_wrote(identities, tmp_path):
-    """The ledger gate handed chase an EMPTY ledger, and `_project` still ran,
-    writing `notes_gaps=[]` over the section the morning had just recorded."""
-    log = tmp_path / "events.db"
-    yesterday = _meeting("Pod Steering", "a@x.com", "b@x.com", day="2026-09-06", at="09:00")
-    run.render(
-        "morning",
-        now=MONDAY_PT,
-        identities=identities,
-        payloads=_payloads(calendar=[yesterday]),
-        log=log,
-        write_state=True,
-    )
-    (state,) = [p for p in (tmp_path / "vault").rglob("State.md")]
-    assert "Pod Steering" in state.read_text(), "the morning did not record the gap"
-
-    run.render(
-        "chase",
-        now=MONDAY_PT,
-        identities=identities,
-        payloads=_payloads(),
-        log=log,
-        write_state=True,
-    )
-
-    assert "Pod Steering" in state.read_text(), "chase --write-state erased the notes gaps"
-
-
 def test_ingest_lines_are_bulleted_like_every_other_section(identities):
     text = run.render(
         "ingest",
@@ -1386,51 +1341,3 @@ def _next_week_note() -> str:
     from daydag import recipes
 
     return recipes.weekly_note(date(2026, 9, 14))
-
-
-def test_the_week_ahead_plan_asks_for_next_weeks_note(identities):
-    """The check for next week's plan needs next week's note fetched. The plan
-    only ever asked for this week's, under `vault`."""
-    steps = run.plan("week-ahead", now=SUNDAY_PT, identities=identities).steps
-    asked = [p for s in steps if s.source == "vault_notes" for p in s.detail["paths"]]
-
-    assert _next_week_note() in asked
-
-
-def test_this_weeks_note_is_not_served_as_next_weeks(identities):
-    """#112: `weekly_note(path)` ignored its path and returned the `vault`
-    payload - THIS week's note - so with this week's note written, the
-    week-ahead's "no week-ahead plan" check could never fire. Without next
-    week's note in the payload, the honest answer is that it was not checked."""
-    text = run.render(
-        "week-ahead",
-        now=SUNDAY_PT,
-        identities=identities,
-        payloads=_payloads(vault="# this week\n- 🔴 something open\n"),
-    )
-
-    assert "no week-ahead plan" not in text
-    assert "couldn't check" in text and "week-ahead plan" in text, text
-
-
-def test_a_missing_next_week_note_leads_the_week_ahead(identities):
-    text = run.render(
-        "week-ahead",
-        now=SUNDAY_PT,
-        identities=identities,
-        payloads=_payloads(vault="# this week\n", vault_notes={_next_week_note(): None}),
-    )
-
-    assert "no week-ahead plan" in text, text
-
-
-def test_a_written_next_week_note_is_not_reported_missing(identities):
-    text = run.render(
-        "week-ahead",
-        now=SUNDAY_PT,
-        identities=identities,
-        payloads=_payloads(vault="# this week\n", vault_notes={_next_week_note(): "# next week\n"}),
-    )
-
-    assert "no week-ahead plan" not in text
-    assert "week-ahead plan" not in text, "next week's note was read, nothing to report"

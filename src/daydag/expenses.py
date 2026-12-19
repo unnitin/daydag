@@ -19,8 +19,6 @@ USING IT
     #   -> which forwards Rippling answered with "Draft reimbursement created",
     #      and the draft's link; confirmations.json is the search answer for
     #      from:receipts@rippling.com
-    python -m daydag.expenses reconcile batch.json --amex activity.csv
-    python -m daydag.expenses report batch.json [--out report.md]   # by day, with subtotals
 
     trip_from_calendar(events, name="Trip to LA")    # -> Trip, or None without a flight or stay
     receipts_in("uber", payload)                     # -> Harvest: receipts + skipped
@@ -28,10 +26,8 @@ USING IT
     place(receipt, trip)                             # -> (NEW | UNPLACED | OUTSIDE, why)
     go(batch, [1, 3]) / go(batch, "all")             # -> [Forward], each one MCP call
     mark_forwarded(log, rows, report=..., now=...)
-    by_day(batch).render()                           # the expense report, day by day
     drafts_in(payload)                               # -> [Draft], Rippling's confirmations
     check(batch, drafts).render()                    # forwarded rows against the drafts
-    reconcile(receipts, charges_from_csv(text))
 
 CONTRACTS - break one and the guarantee is gone
     1. Nothing here sends. `Forward.call()` is a dict the agent hands to the
@@ -85,17 +81,14 @@ WHY IT EXISTS
 KNOWN LIMIT
     Uber is the one source parsed against real mail. DoorDash and anything
     else go through the generic reader, which takes a Total line and the
-    message date, and says so. Amex has no mail in his work inbox at all; its
-    adapter reads the activity CSV he downloads, and only to reconcile - a
-    statement line is not a receipt Rippling will accept.
+    message date, and says so. Amex has no mail in his work inbox at all, so
+    nothing here reads it; a statement line is not a receipt Ramp accepts.
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import html
-import io
 import json
 import re
 import sys
@@ -124,23 +117,17 @@ __all__ = [
     "UNPLACED",
     "Anchor",
     "Batch",
-    "Charge",
-    "DayGroup",
     "Draft",
     "ExpenseError",
     "Flight",
     "Forward",
     "Harvest",
     "Receipt",
-    "Reconciliation",
-    "Report",
     "Row",
     "Skipped",
     "Source",
     "Stay",
     "Trip",
-    "by_day",
-    "charges_from_csv",
     "check",
     "drafts_in",
     "forward_spec",
@@ -154,7 +141,6 @@ __all__ = [
     "plan",
     "propose_report",
     "receipts_in",
-    "reconcile",
     "review",
     "trip_from_calendar",
 ]
@@ -1304,112 +1290,6 @@ def go(batch: Batch, picks: Sequence[int] | str) -> list[Forward]:
     return [forward_spec(row.receipt, report=batch.report) for row in chosen]
 
 
-# -- the report, day by day --------------------------------------------------
-
-
-@dataclass(frozen=True)
-class DayGroup:
-    """One day of an expense report: its rows and what they add up to."""
-
-    day: date
-    rows: tuple[Row, ...]
-
-    @property
-    def subtotal(self) -> Decimal:
-        return sum((row.receipt.amount for row in self.rows), Decimal("0"))
-
-
-@dataclass(frozen=True)
-class Report:
-    """A batch as the expense report he is about to submit, grouped by day."""
-
-    name: str
-    days: tuple[DayGroup, ...]
-    trip: Trip | None = None
-
-    @property
-    def rows(self) -> list[Row]:
-        return [row for group in self.days for row in group.rows]
-
-    @property
-    def total(self) -> Decimal:
-        return sum((group.subtotal for group in self.days), Decimal("0"))
-
-    def by_category(self) -> dict[str, Decimal]:
-        out: dict[str, Decimal] = {}
-        for row in self.rows:
-            out[row.receipt.category] = (
-                out.get(row.receipt.category, Decimal("0")) + row.receipt.amount
-            )
-        return out
-
-    def render(self) -> str:
-        rows = self.rows
-        count = len(rows)
-        if not self.days:
-            return f'expense report "{self.name}" - nothing in the batch'
-        first, last = self.days[0].day, self.days[-1].day
-        span = _day(first) if first == last else f"{_day(first)} - {_day(last)}"
-        name = self.name or "(unnamed)"
-        head = (
-            f'expense report "{name}" - {count} expense{"s" if count != 1 else ""}, '
-            f"${self.total} over {len(self.days)} day{'s' if len(self.days) != 1 else ''} ({span})"
-        )
-        lines = [head]
-        if self.trip is not None:
-            lines += ["", self.trip.render()]
-        for group in self.days:
-            n = len(group.rows)
-            lines += [
-                "",
-                f"{_day(group.day)} - {n} expense{'s' if n != 1 else ''}, ${group.subtotal}",
-            ]
-            for row in group.rows:
-                r = row.receipt
-                bits = [_clock(r) or "-", r.merchant, f"${r.amount}", r.memo, r.category]
-                if r.paid_with:
-                    bits.append(r.paid_with)
-                if row.status == FILED:
-                    bits.append("✓ in rippling")
-                elif row.status == CHANGED:
-                    bits.append(f"changed since filing (was ${row.filed_amount})")
-                elif row.status == UNPLACED:
-                    bits.append(f"where? {row.why}")
-                lines.append(f"- {' · '.join(bits)} ({r.permalink})")
-        cats = ", ".join(f"{c} ${a}" for c, a in sorted(self.by_category().items()))
-        lines += ["", f"by category: {cats}"]
-        filed = sum(1 for row in rows if row.status == FILED)
-        lines.append(f"in rippling already: {filed} of {count}")
-        return "\n".join(lines)
-
-
-def _clock(receipt: Receipt) -> str:
-    """The purchase time when the key carries one (uber does), as `10:45 am`."""
-    _, _, stamp = receipt.key.partition(":")
-    try:
-        when = datetime.fromisoformat(stamp)
-    except ValueError:
-        return ""
-    return f"{when:%I:%M %p}".lstrip("0").lower()
-
-
-def by_day(batch: Batch) -> Report:
-    """Every row of the batch under its purchase day, days in order, rows by time.
-
-    Rows the trip placed outside its dates are not part of the report.
-    """
-    groups: dict[date, list[Row]] = {}
-    for row in batch.rows:
-        if row.status == OUTSIDE:
-            continue
-        groups.setdefault(row.receipt.purchased_on, []).append(row)
-    days = tuple(
-        DayGroup(day, tuple(sorted(rows, key=lambda row: (row.receipt.key, row.n))))
-        for day, rows in sorted(groups.items())
-    )
-    return Report(batch.report, days, batch.trip)
-
-
 # -- the confirmation: what Rippling says it made of a forward ---------------
 
 
@@ -1639,122 +1519,6 @@ def forwarded_rows(log: EventLog) -> dict[str, dict[str, Any]]:
     return out
 
 
-# -- amex: reconcile, never file ---------------------------------------------
-
-
-@dataclass(frozen=True)
-class Charge:
-    """One line of the Amex activity export."""
-
-    posted_on: date
-    description: str
-    amount: Decimal
-    reference: str = ""
-
-
-_DATE_SHAPES = ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y")
-
-
-def _csv_date(raw: str) -> date | None:
-    for shape in _DATE_SHAPES:
-        try:
-            return datetime.strptime(raw.strip(), shape).date()
-        except ValueError:
-            continue
-    return None
-
-
-def charges_from_csv(text: str) -> list[Charge]:
-    """The export's rows, read by header name. Amex signs charges positive.
-
-    Raises:
-        ExpenseError: a header the reader needs is missing.
-    """
-    reader = csv.DictReader(io.StringIO(text))
-    headers = {h.strip().lower(): h for h in reader.fieldnames or ()}
-    for needed in ("date", "description", "amount"):
-        if needed not in headers:
-            raise ExpenseError(f"csv has no `{needed}` column; headers: {sorted(headers)}.")
-    charges: list[Charge] = []
-    for row in reader:
-        posted = _csv_date(str(row.get(headers["date"]) or ""))
-        raw_amount = str(row.get(headers["amount"]) or "").replace("$", "").replace(",", "").strip()
-        try:
-            amount = Decimal(raw_amount)
-        except InvalidOperation:
-            continue
-        if posted is None:
-            continue
-        charges.append(
-            Charge(
-                posted_on=posted,
-                description=str(row.get(headers["description"]) or "").strip(),
-                amount=amount,
-                reference=str(row.get(headers.get("reference", ""), "") or "").strip(" '"),
-            )
-        )
-    return charges
-
-
-@dataclass(frozen=True)
-class Reconciliation:
-    matched: tuple[tuple[Receipt, Charge], ...]
-    receipts_without_charge: tuple[Receipt, ...]
-    charges_without_receipt: tuple[Charge, ...]
-
-    def render(self) -> str:
-        lines = [
-            f"amex vs receipts - {len(self.matched)} matched, "
-            f"{len(self.receipts_without_charge)} receipts w/o a charge, "
-            f"{len(self.charges_without_receipt)} charges w/o a receipt",
-            "",
-        ]
-        for receipt, charge in self.matched:
-            lines.append(
-                f"- ✓ {_day(charge.posted_on)} ${charge.amount} {charge.description} "
-                f"<- {receipt.merchant} {receipt.memo} ({receipt.permalink})"
-            )
-        for receipt in self.receipts_without_charge:
-            lines.append(
-                f"- receipt, no charge yet: {_day(receipt.purchased_on)} ${receipt.amount} "
-                f"{receipt.merchant} ({receipt.permalink})"
-            )
-        for charge in self.charges_without_receipt:
-            lines.append(
-                f"- no receipt: {_day(charge.posted_on)} ${charge.amount} {charge.description}"
-                " (amex statement line - photograph or find the receipt)"
-            )
-        return "\n".join(lines)
-
-
-def reconcile(
-    receipts: Iterable[Receipt], charges: Iterable[Charge], *, days: int = 3
-) -> Reconciliation:
-    """Pair receipts with statement charges on amount, within ``days``. Credits are ignored."""
-    pending = [c for c in charges if c.amount > 0]
-    found = list(receipts)
-    candidates: list[tuple[int, int, int]] = []
-    for i, receipt in enumerate(found):
-        for j, charge in enumerate(pending):
-            gap = abs((charge.posted_on - receipt.purchased_on).days)
-            if charge.amount == receipt.amount and gap <= days:
-                candidates.append((gap, i, j))
-    used_r: set[int] = set()
-    used_c: set[int] = set()
-    matched: list[tuple[Receipt, Charge]] = []
-    for _, i, j in sorted(candidates):
-        if i in used_r or j in used_c:
-            continue
-        used_r.add(i)
-        used_c.add(j)
-        matched.append((found[i], pending[j]))
-    return Reconciliation(
-        tuple(matched),
-        tuple(r for i, r in enumerate(found) if i not in used_r),
-        tuple(c for j, c in enumerate(pending) if j not in used_c),
-    )
-
-
 # -- cli ---------------------------------------------------------------------
 
 
@@ -1768,7 +1532,7 @@ def _picks(raw: Sequence[str]) -> Sequence[int] | str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """``python -m daydag.expenses trip|plan|review|go|mark|check|report|reconcile``."""
+    """``python -m daydag.expenses trip|plan|review|go|mark|check|ramp-check|ramp-stage``."""
     parser = argparse.ArgumentParser(prog="python -m daydag.expenses")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1805,15 +1569,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_check.add_argument("batch", type=Path)
     p_check.add_argument("confirmations", type=Path, help="rippling's replies, as searched")
     p_check.add_argument("--log", type=Path, default=None, help="which rows were forwarded")
-
-    p_report = sub.add_parser("report", help="the batch as an expense report, by day")
-    p_report.add_argument("batch", type=Path)
-    p_report.add_argument("--out", type=Path, default=None)
-
-    p_rec = sub.add_parser("reconcile", help="the batch against an amex activity csv")
-    p_rec.add_argument("batch", type=Path)
-    p_rec.add_argument("--amex", type=Path, required=True)
-    p_rec.add_argument("--days", type=int, default=3)
 
     p_rc = sub.add_parser("ramp-check", help="what ramp holds against the ledger")
     p_rc.add_argument("batch", type=Path, help="batch.json, or '-' for none")
@@ -1882,16 +1637,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             replies = json.loads(args.confirmations.read_text(encoding="utf-8"))
             filed = forwarded_rows(EventLog.open(args.log)) if args.log else {}
             print(check(batch, drafts_in(replies), filed=filed).render())
-        elif args.command == "report":
-            batch = Batch.from_json(args.batch.read_text(encoding="utf-8"))
-            text = by_day(batch).render()
-            if args.out is not None:
-                args.out.write_text(text + "\n", encoding="utf-8")
-            print(text)
-        elif args.command == "reconcile":
-            batch = Batch.from_json(args.batch.read_text(encoding="utf-8"))
-            charges = charges_from_csv(args.amex.read_text(encoding="utf-8"))
-            print(reconcile((r.receipt for r in batch.rows), charges, days=args.days).render())
         elif args.command == "ramp-check":
             from daydag import expenses_ramp as ramp
 

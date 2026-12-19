@@ -18,7 +18,7 @@ Ownership map (from the weekly notes, stable): **VP-AI** → A&R Discovery + AI 
 addresses, titles, the DM with Nitin, the group DMs they sit in, and how often
 he has met them - keyed by role token, learned from every PAST meeting the
 morning/wrap/prep loops seed, corrected by hand when wrong (a stated fact
-outranks an inferred one; `prep` reads it, brief and week-ahead still read
+outranks an inferred one; `prep` reads it, the brief still reads
 `PREP_LEADERSHIP` until #119):
 
 ```sh
@@ -60,7 +60,7 @@ Other frequent names: ML-Lead (lead ML, first-party models), Stakeholder-1, Eng-
 
 **Obsidian vault (direct filesystem access in Claude Code — no MCP needed):**
 `${VAULT_ROOT}/`
-- `DayDAG/` — **everything the agent writes into the vault lives here**, nowhere else: `State.md` (chase list, watch items, snoozes, notes-gaps), `Decisions.md` (pending decisions, answered in place), `Watchlist.md` (repos · Jira projects · channels), `Proposals/` (diffs and drafts awaiting a yes, one subfolder per kind - `Proposals/README.md` names each and its writer; never a loose file), `Archive/` (pre-cutover snapshots). See ARCHITECTURE.md.
+- `DayDAG/` — **everything the agent writes into the vault lives here**, nowhere else: `State.md` (chase list, watch items, snoozes), `Decisions.md` (pending decisions, answered in place), `Watchlist.md` (repos · Jira projects · channels), `Proposals/` (diffs and drafts awaiting a yes, one subfolder per kind - `Proposals/README.md` names each and its writer; never a loose file), `Archive/` (pre-cutover snapshots). See ARCHITECTURE.md.
 - `Weekly Notes/MMDD-MMDD.md` — plan of record, Mon–Fri ranges (NOT Sun–Sat). Latest as of Sep 3: `0817-0821.md` — there is a gap; do not assume a current-week note exists. Find the latest by sorting the `MMDD-MMDD.md` filenames only - a subfolder (`Superseded/` holds replaced copies) or a copy is not a weekly note.
 - `Fact Base/Workstreams.md` — evergreen store, ONE living file. Block schema: `Status (Active/Watching/Blocked/Parked/Done) · Owner · Last moved · Open decision · Sources`. Written by `weekly-planning` today; **custody transfers to DayDAG and the file moves to `DayDAG/Workstreams.md`** at the cut — grep this path before assuming it.
 - `Meeting Prep/MMDD-MMDD.md` — per-meeting talking points (plain date name, no suffix). Notes for a single meeting or a series sit in subfolders, never at the top level.

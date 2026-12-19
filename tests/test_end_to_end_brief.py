@@ -214,7 +214,7 @@ def test_a_whole_morning_arrives_as_one_assembled_brief(
     chase = log.chase_items()
     assert any(item.get("sensitivity") == "private" for item in chase), "fixture must be meaningful"
 
-    folder.update_state(chase=chase, notes_gaps=gaps)
+    folder.update_state(chase=chase)
     # watch items are written by hand; nothing derives one
     hand_written_watch(folder, "nightly ingest", "R1.5 staging")
     written = folder.read_state()

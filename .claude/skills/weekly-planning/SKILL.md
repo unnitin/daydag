@@ -14,7 +14,7 @@ daydag:
     # Each write-back's changelog. A sub-id of daily-loops' `vault:DayDAG/Proposals/`
     # folder, so its own artifact with its own single writer, as team-practices' is.
     - vault:DayDAG/Proposals/workstreams/
-  reads: [obsidian, calendar, slack, gmail, drive, atlassian]
+  reads: [obsidian, calendar, slack, gmail, drive, atlassian, github]
   consumes: [evidence.pulse, evidence.slack, evidence.meetings]
   emits: [plan.week-ahead]
   sensitivity: shared
@@ -31,6 +31,28 @@ This is the **forward-looking** companion to the `weekly-progress-reporting` ski
 ## Before you start: refresh the local repos
 
 In Claude Code, from the daydag repo: `.venv/bin/python -m daydag.repos sync --log ~/.local/state/daydag/events.db` (his call, 2026-11-20: every daily and weekly recap updates the local repos first). It fetches DayDAG's mirror of every `Watchlist.md` repo and fast-forwards his clean working copies; a repo it cannot fetch is one line, never a stall. Skip it when `weekly-planning-and-progress` or `weekly-progress-reporting` already ran it this session.
+
+## Review health for the VP-Data 1:1
+
+Every run (his call, 2026-12-18; it replaced the `team-practices` skill, which never ran). It checks the Data Engineering "How we work" review rules on the transform repo for the week just ending. In Claude Code, from the daydag repo, with the two answers saved in the session's scratch folder (never the repo or the vault):
+
+```sh
+gh pr list -R CreateMusicGroup/cmg-sdp-transform --state merged --search "merged:>=<monday>" \
+  --limit 100 --json number,url,author,reviews,files,isDraft,createdAt > merged.json
+gh pr list -R CreateMusicGroup/cmg-sdp-transform --state open \
+  --limit 100 --json number,url,author,reviews,files,isDraft,createdAt > open.json
+.venv/bin/python -m daydag.team_practices reviews merged.json open.json --week-of <monday>
+```
+
+`<monday>` is the Monday of the week just ending. It prints who reviewed what merged (by people-directory role token; a reviewer with no directory entry is counted, not named), the PRs that needed a human and merged on a bot's review alone, open PRs stuck two business days or more without a human review, and drafts past a week, each with its link.
+
+Turn that into talking points under the week's VP-Data 1:1 in File 2:
+- One line per finding he would raise: each stuck PR, each human-required PR merged on bot review alone, each draft past a week, with its link. A reviewer share of 50% or more is one 🔴 line: the doc's "one person on leave" risk.
+- Nothing found: one line, `reviews: nothing stuck, nothing merged on bot review alone (<query link>)`.
+- No VP-Data 1:1 that week: the same lines go under the VP-Data tracking bullet in File 1.
+- `gh` refused (the org's SAML SSO, CLAUDE.md §3): one line, `couldn't check reviews`, never a stall.
+
+Never a GitHub login or an engineer's name: the doc's own framing is *"not to police anyone - so that gaps are visible before they bite"*.
 
 ---
 

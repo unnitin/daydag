@@ -27,7 +27,7 @@ flowchart TB
     PULSE["Engineering pulse<br/>§3.7"]
     ING["Meeting-note ingestion<br/>§3.3"]
     CHASE["Open-loop chaser<br/>§3.4"]
-    BRIEF["Briefs — morning / EOD / week-ahead<br/>§3.1 §3.5 §3.6"]
+    BRIEF["Briefs — morning / EOD<br/>§3.1 §3.5"]
   end
 
   subgraph ST["State"]
@@ -75,7 +75,7 @@ The gap the existing routines leave: **everything between Fridays.** They are we
 1. **Open loops** — a question asked and owed an answer, an ask assigned to a named person, a job running. Each carries an owner, a verbatim quote, a permalink, and a clock.
 2. **Ingestion** — meeting notes classified into commitments / assigned asks / decisions / noise, written back to the artifacts their owners permit.
 3. **Engineering pulse** — repo, CI, and board state, joined on ticket keys across Slack, PRs and notes. Not a loop of its own; a pre-step that three pushes consume.
-4. **The daily rhythm** — morning brief, EOD wrap, Sunday week-ahead.
+4. **The daily rhythm** — morning brief, EOD wrap. The week's shape is `weekly-planning`'s (Friday).
 
 ## Source access — how the reads actually work
 
@@ -146,7 +146,7 @@ The vault side and the event log are not redundant — they carry opposite requi
 
 | | the `DayDAG/` folder | local event log |
 |---|---|---|
-| holds | chase list, watch items, snoozes, open notes-gaps, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
+| holds | chase list, watch items, snoozes, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
 | shape | markdown, hand-editable, small | SQLite, append-mostly, unbounded |
 | why | Nitin corrects it directly; it is the reason this isn't a black box | markdown cannot answer a question over history - what was already filed, which run came last - and five scheduled loops writing one file with no locking is a lost update |
 | location | the vault | **outside the vault** — `~/.local/state/`, next to the git mirrors; iCloud syncs whole files and a WAL touched from two devices corrupts |
@@ -161,7 +161,7 @@ Everything DayDAG writes into the vault lives under one top-level folder, not sc
 Create Music Group/
   DayDAG/
     README.md          # what this folder is, what writes each file — read this first
-    State.md           # chase list · watch items · snoozes · open notes-gaps  (agent-written, hand-correctable)
+    State.md           # chase list · watch items · snoozes  (agent-written, hand-correctable)
     Decisions.md       # pending decisions; Nitin answers in place              (both write it)
     Watchlist.md       # repos · Jira projects · channels · prep rules           (config; Nitin's, agent proposes)
     Style.md           # what feedback taught, one rule per row with scope and lifetime (Nitin's; agent appends `inferred` rows)
@@ -225,7 +225,6 @@ session, which is what makes scheduling a design question rather than a crontab.
 | Fri 08:00 | pod update finalize | existing routine |
 | Fri 13:00 | weekly planning + progress | existing routine |
 | weekly | VP feedback scan | existing routine — **fed, never absorbed** |
-| Sun 17:25 → 17:30 | pulse → week-ahead | DayDAG |
 | weekdays 07:13, builds two working days before any meeting of five or fewer w/ the Sponsor (declined or cancelled ones included) or on the 1:1's two-week cadence; applies his go on big changes to the staged build the next morning | progress website and backpocket refresh: each area's goal, the team's progress and his own contribution over the last two weeks, Gantts from live sources, the pyramid summary, the business plan, talking points, feedback questions; built on a staged copy, fact-checked by fresh agents, staged for a session to publish (a headless run has no artifact tools); DM; the session drafts the Gmail update when the call is off | `progress-site` - runs today, see USAGE "The day-before progress site" (the weekend deck refresh and the Claude Doc version it replaced are retired) |
 
 Five DayDAG schedules, not six: the pulse is a pre-step of three of them.
@@ -243,7 +242,7 @@ The scheduling table says when the agent *runs*. This says when it **expects som
 
 | Class | Examples | Reply expected | Timing |
 |---|---|---|---|
-| **Push, FYI** | morning brief, EOD wrap, Sunday week-ahead, `shipping` block | none | scheduled only |
+| **Push, FYI** | morning brief, EOD wrap, `shipping` block | none | scheduled only |
 | **Push, decision** | every draft; "close this loop?"; proposed Workstreams diff; a surfaced discrepancy | yes, per item | **batched onto the next scheduled push** |
 | **Pull** | `sweep` `prep` `find` `draft` `status` `ship` `sprint` `done` `add` `snooze` | it's a conversation | whenever Nitin starts one |
 

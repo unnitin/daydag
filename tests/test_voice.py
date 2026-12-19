@@ -19,7 +19,7 @@ import itertools
 
 import pytest
 
-from daydag import brief, week_ahead
+from daydag import brief
 from daydag.voice import WARN, Push, clipped, one_line, render
 from voice_check import SAMPLE_DATA, SANCTIONED_EMOJI, voice_violations
 
@@ -30,11 +30,11 @@ def test_sanctioned_emoji_are_the_text_presentation_forms():
 
     Held in two places, and both are checked: the set the scanner allows, and
     the named constant the loops print from - `voice.WARN`, and the literal
-    copies `brief.WARN` and `week_ahead.WARN`.
+    copy `brief.WARN`.
     """
     assert "\u26a0" in SANCTIONED_EMOJI
     assert "\u26a0\ufe0f" not in SANCTIONED_EMOJI
-    for glyph in (WARN, brief.WARN, week_ahead.WARN):
+    for glyph in (WARN, brief.WARN):
         assert glyph == "\u26a0", f"a live WARN is not the plain glyph: {glyph!r}"
 
 

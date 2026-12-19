@@ -334,115 +334,6 @@ def test_a_batch_round_trips_through_json():
 
 
 # --------------------------------------------------------------------------
-# amex: a statement reconciles, it does not file
-# --------------------------------------------------------------------------
-
-AMEX_CSV = """Date,Description,Card Member,Account #,Amount,Reference,Category
-10/06/2026,RIDESHARE *TRIP,J DOE,-00000,11.98,'100000001',Transportation
-10/07/2026,EXAMPLE HOTEL WESTVALE,J DOE,-00000,264.08,'100000002',Travel
-10/09/2026,AMEX PAYMENT,J DOE,-00000,-500.00,'100000003',Payment
-"""
-
-
-def test_amex_rows_are_read_by_header_not_position():
-    charges = ex.charges_from_csv(AMEX_CSV)
-    assert [c.amount for c in charges] == [Decimal("11.98"), Decimal("264.08"), Decimal("-500.00")]
-    assert charges[0].posted_on == date(2026, 10, 6)
-    assert charges[1].description == "EXAMPLE HOTEL WESTVALE"
-
-
-def test_a_csv_without_the_needed_columns_says_which():
-    with pytest.raises(ex.ExpenseError, match="amount"):
-        ex.charges_from_csv("Date,Description\n10/06/2026,UBER\n")
-
-
-def test_reconcile_matches_on_amount_within_days_and_lists_the_rest():
-    charges = ex.charges_from_csv(AMEX_CSV)
-    found = [receipt(), receipt(key="k2", message_id="m2", amount=Decimal("8.50"))]
-    result = ex.reconcile(found, charges, days=3)
-    assert [(r.message_id, c.description) for r, c in result.matched] == [("m1", "RIDESHARE *TRIP")]
-    assert [r.message_id for r in result.receipts_without_charge] == ["m2"]
-    assert [c.description for c in result.charges_without_receipt] == ["EXAMPLE HOTEL WESTVALE"]
-    text = result.render()
-    assert "EXAMPLE HOTEL WESTVALE" in text and "no receipt" in text
-    assert "AMEX PAYMENT" not in text  # a credit is not a charge to receipt
-
-
-# --------------------------------------------------------------------------
-# the report: the batch as he will submit it, day by day
-# --------------------------------------------------------------------------
-
-
-def test_by_day_groups_orders_and_sums():
-    rows = [
-        receipt(
-            key="uber:2026-10-06T08:45",
-            message_id="b",
-            amount=Decimal("12.99"),
-            purchased_on=date(2026, 10, 6),
-        ),
-        receipt(key="uber:2026-10-05T17:54", message_id="a2", amount=Decimal("34.98")),
-        receipt(key="uber:2026-10-05T10:45", message_id="a1", amount=Decimal("11.98")),
-        receipt(
-            key="doordash:x",
-            message_id="c",
-            amount=Decimal("23.45"),
-            category="Meals",
-            merchant="DoorDash",
-        ),
-    ]
-    report = ex.by_day(ex.review({"uber": ex.Harvest(tuple(rows), ())}, report="Trip to LA"))
-    assert [g.day for g in report.days] == [date(2026, 10, 5), date(2026, 10, 6)]
-    assert [r.receipt.message_id for r in report.days[0].rows] == ["c", "a1", "a2"]
-    assert report.days[0].subtotal == Decimal("70.41")
-    assert report.total == Decimal("83.40")
-    assert report.by_category() == {
-        "Meals": Decimal("23.45"),
-        "Rideshare & Taxis": Decimal("59.95"),
-    }
-    text = report.render()
-    assert text.startswith(
-        'expense report "Trip to LA" - 4 expenses, $83.40 over 2 days (oct 5 - oct 6)'
-    )
-    assert "oct 5 - 3 expenses, $70.41" in text
-    assert "- 10:45 am · Uber · $11.98" in text
-    assert "- - · DoorDash · $23.45" in text  # no time on a generic receipt
-    assert "by category: Meals $23.45, Rideshare & Taxis $59.95" in text
-    assert unsourced_claims(text) == []
-
-
-def test_the_report_marks_what_rippling_already_has(tmp_path):
-    log = EventLog.open(tmp_path / "events.db")
-    filed = receipt()
-    ex.mark_forwarded(log, [filed], report="R", now=datetime(2026, 10, 7, tzinfo=UTC))
-    fresh = receipt(key="uber:2026-10-05T17:54", message_id="m2", amount=Decimal("34.98"))
-    batch = ex.review(
-        {"uber": ex.Harvest((filed, fresh), ())}, filed=ex.forwarded_rows(log), report="R"
-    )
-    text = ex.by_day(batch).render()
-    assert "✓ in rippling" in text
-    assert "in rippling already: 1 of 2" in text
-
-
-def test_an_empty_batch_renders_as_such():
-    assert (
-        ex.by_day(ex.review({}, report="R")).render() == 'expense report "R" - nothing in the batch'
-    )
-
-
-def test_the_report_command_prints_and_writes(tmp_path, capsys):
-    batch = ex.review({"uber": ex.Harvest((receipt(),), ())}, report="Trip to LA")
-    batch_path = tmp_path / "batch.json"
-    batch_path.write_text(batch.to_json(), encoding="utf-8")
-    out = tmp_path / "report.md"
-    assert ex.main(["report", str(batch_path), "--out", str(out)]) == 0
-    assert out.read_text(encoding="utf-8").startswith(
-        'expense report "Trip to LA" - 1 expense, $11.98'
-    )
-    assert "10:45 am" in capsys.readouterr().out
-
-
-# --------------------------------------------------------------------------
 # the trip: the frame from the calendar, and where each receipt stands in it
 # --------------------------------------------------------------------------
 
@@ -628,21 +519,6 @@ def test_a_stop_that_matches_a_calendar_event_names_it_in_the_memo():
     )
     batch = ex.review({"uber": ex.Harvest((ride,), ())}, trip=trip)
     assert batch.rows[0].receipt.memo == "uber Elm St -> Pine St (Dinner in Westvale)"
-
-
-def test_the_report_opens_with_the_trip_and_drops_what_is_outside():
-    trip = westvale_trip()
-    inside = receipt(key="k1", message_id="m1", stops=(IN_TOWN,))
-    outside = receipt(key="k3", message_id="m3", purchased_on=date(2026, 10, 12))
-    batch = ex.review({"uber": ex.Harvest((inside, outside), ())}, trip=trip)
-    text = ex.by_day(batch).render()
-    assert 'expense report "Trip to Westvale" - 1 expense, $11.98' in text
-    assert "- flight oct 5 6:20 am NFD -> Westvale XA 123, lands 9:06 am (" in text
-    assert (
-        "- stay Example Hotel, 100 Elm St, Westvale, XA 30003, USA, oct 5 to oct 8, "
-        "confirmation 777 (" in text
-    )
-    assert "oct 12" not in text
 
 
 def test_the_uber_reader_keeps_the_stops_airports_and_state():
