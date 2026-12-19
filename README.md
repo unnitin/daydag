@@ -9,10 +9,9 @@ them. And it owns almost nothing: five weekly routines already produce the
 plan, the progress report and the pod update, so DayDAG reads their output
 instead of re-deriving it.
 
-**Status: in development.** All eight loops the skill advertises now run. Two of
-them - the morning brief and the Sunday week-ahead - have been checked end to
-end against live connectors on days verified by hand; the other six run but
-have not, and that gap is where every defect found so far has lived. The
+**Status: in development.** All seven loops the skill advertises now run. One of
+them - the morning brief - has been checked end to end against live connectors
+on days verified by hand; the other six run but have not, and that gap is where every defect found so far has lived. The
 morning brief's five-day soak (#13) passed on paper only: nearly every brief it
 counted was rewritten by hand, because the render overflows a Slack message
 (#185), so it re-runs once the render is what ships. Nothing runs on a
@@ -57,7 +56,6 @@ artifact is the load-bearing rule; the rest is plumbing.
 | `budget` | The morning push fitted to one Slack message: ranked, capped, every cut counted where he can find it, overflow in one threaded reply (#185) |
 | `eod_wrap` | SPEC §3.5's EOD wrap: what closed, what moved, tomorrow's first meeting |
 | `prep` | Meeting prep: the next meeting worth it, or the one he named (asking, never guessing, when a name fits two), why it qualifies, and its talking points. Nothing ever scheduled SPEC §3.2's 30-minute ping, so the parts only a poller needs are retired at tag `pre-retirement` |
-| `week_ahead` | SPEC §3.6's Sunday week-ahead: a read of Friday's plan, assembled into one push |
 | `delivery` | The one autonomous send: a rendered push to the principal's DM. The threaded prep reply is retired at tag `pre-retirement` with the ping |
 | `prep_ahead` | Day-before prep for the calls his `## Prep rules` name - rows he edits, not code |
 | `people` | Who someone is - ids, title, DM, groups, how often met - with stated facts outranking inferred ones |

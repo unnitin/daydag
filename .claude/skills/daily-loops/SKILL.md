@@ -1,6 +1,6 @@
 ---
 name: daily-loops
-description: "Run a DayDAG loop for Nitin - morning brief, EOD wrap, Sunday week-ahead, meeting-note ingestion, open-loop chase, engineering pulse - or an on-demand command (sweep / prep / find / draft / status / ship / sprint / done / add / snooze). Use for \"run my morning\", \"what's owed to me\", \"ingest today's notes\", \"chase\", \"what shipped\", \"wrap up the day\", \"week ahead\". Do NOT use for the Friday planning + progress ritual (that's weekly-planning-and-progress) or the private VP feedback log (that's weekly-feedback-scan)."
+description: "Run a DayDAG loop for Nitin - morning brief, EOD wrap, meeting-note ingestion, open-loop chase, engineering pulse - or an on-demand command (sweep / prep / find / draft / status / ship / sprint / done / add / snooze). Use for \"run my morning\", \"what's owed to me\", \"ingest today's notes\", \"chase\", \"what shipped\", \"wrap up the day\", \"week ahead\". Do NOT use for the Friday planning + progress ritual (that's weekly-planning-and-progress) or the private VP feedback log (that's weekly-feedback-scan)."
 daydag:
   writes:
     # The DayDAG/ vault folder and the event log. Everything else is read or
@@ -22,7 +22,7 @@ daydag:
   consumes: [plan.week-ahead, progress.weekly]
   emits: [evidence.pulse, evidence.slack, evidence.meetings]
   # ingest: every 30 min 07:00-19:00 PT, idempotent on the gmail message id (#168)
-  schedule: "weekdays 06:45, 12:15, 16:30, ingest every 30m 07:00-19:00; sun 17:30"
+  schedule: "weekdays 06:45, 12:15, 16:30, ingest every 30m 07:00-19:00"
   sensitivity: shared
 ---
 
@@ -200,7 +200,6 @@ which is the one thing this system does that nothing else does.
 | "ingest" / a note landed | meeting-note ingestion, §3.3 - a repeatable sweep, see below | since the last sweep |
 | "chase" / "what's owed to me" / "what's on my plate" | open-loop chaser, §3.4 - `plan chase` names one read per ask; do every one before `render` | the whole chase list, Owed by you, Decisions.md |
 | "wrap up" | EOD wrap, §3.5 | today |
-| "week ahead" | Sunday week-ahead, §3.6 | next 7 days |
 | "what shipped" / `ship` | engineering pulse, §3.7 | since the stored cursor |
 
 ### The ingest sweep, and attendance (#168)
@@ -248,11 +247,10 @@ Match the message format in the SPEC section exactly - the formats were tuned ag
 real briefs, and a redesign costs a correction round-trip. Three rules cut across all
 of them:
 
-- **The pulse is a pre-step, not a loop.** Morning brief, EOD wrap and week-ahead each
+- **The pulse is a pre-step, not a loop.** Morning brief and EOD wrap each
   run it first; don't run it twice in one pass, and don't schedule it separately.
-- **Read, don't re-derive.** Friday's `weekly-planning` output *is* the week's plan.
-  The Sunday week-ahead reports the delta since Friday; it never re-synthesises the
-  week. Same for the Goals & Progress doc.
+- **Read, don't re-derive.** Friday's `weekly-planning` output *is* the week's plan;
+  never re-synthesise the week. Same for the Goals & Progress doc.
 - **Repo evidence moves a loop, it never closes one.** A merged PR with a plausible
   title is not proof the thing he asked for landed. Mark it moved, show the diff or
   the ticket, let him close it.

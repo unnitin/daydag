@@ -150,9 +150,8 @@ def read_section(text: str, name: str, *, top_level: bool = False) -> list[str]:
     """Bullet bodies under the heading called ``name``, whatever its level.
 
     Shared by every reader of ``State.md`` - the brief's chase/watch sections
-    and the week-ahead's carrying-in section both walk the same hand-edited
-    file, and a second regex here is a second set of bugs that agree only on
-    the easy cases.
+    and the chase loop walk the same hand-edited file, and a second regex here
+    is a second set of bugs that agree only on the easy cases.
 
     Args:
         top_level: return only bullets at column zero. An indented bullet is

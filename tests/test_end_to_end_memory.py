@@ -374,12 +374,6 @@ def test_the_evening_does_not_remember_tomorrows_meetings(home):
     assert "Tomorrow's sync" not in wednesday
 
 
-def test_the_week_ahead_remembers_nothing_from_next_week(home):
-    sunday = MONDAY - timedelta(days=1)
-    _render(home, "week-ahead", sunday, [_at(MONDAY, 9, "Monday sync", "e8")])
-    assert _meetings(home) == []
-
-
 def test_rendering_the_same_day_three_times_records_each_meeting_once(home):
     """#114: morning, prep and eod on one day appended the same rows each time."""
     meeting = _at(MONDAY, 9, "Pod Steering", "e1")

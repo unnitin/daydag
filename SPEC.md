@@ -103,47 +103,9 @@ Detection sources: thread replies on the original message, mentions of the owner
 
 Three lines: what closed today (struck items ready to move to Done), what moved (Workstreams deltas logged), **priorities from today's calls** (#168 - every note read, ranked: assigned to him > touches an open decision > asks to his reports > the rest, each line with the note permalink and a marker when he was not in the call), tomorrow's first meeting + any prep gap ("9am w/ Sponsor, no notes from last week's session found - want me to build prep from the steering doc instead?"). Friday's wrap does **not** offer to run weekly-planning — that routine already ran at 1pm (§10), so asking at 4:30pm would be stale by three and a half hours. Instead it reports the outcome: the Workstreams changelog, which of the two planning files landed, and anything still waiting on a paste or a Gmail-draft approval.
 
-### 3.6 Sunday week-ahead — Sundays 5:30pm PT, Slack DM to ${SLACK_USER_PRINCIPAL}
+### 3.6 Sunday week-ahead — retired 2026-12-18
 
-The only weekend push; Saturday and the rest of Sunday stay silent. Two jobs: pre-run Monday so 6:45am Monday holds no surprises, and show the shape of the week while there's still time to move something before it starts.
-
-Assembled from: the next seven days of calendar (queried day-by-day, same as 3.1), the plan `weekly-planning` produced on Friday — **read, not re-derived** (§10); the week-ahead's job is the delta since Friday, not a second synthesis of the same week — carryover items still open in the closing week's note, chase-list loops whose clock expires Mon–Wed, live watch items, and OOO/travel detection for Nitin *and* the people he's waiting on — the "CTO flying Tue" class of problem is far cheaper to catch Sunday than Tuesday morning.
-
-Format (one message, same register, wider than the morning brief since it spans five days):
-
-```
-week ahead - Mon Sep 7 → Fri Sep 11
-
-monday
-- 9:00 pod steering w/ Sponsor - prep drafted in thread 🧵
-- 1:30 artifacts access call
-- afternoon open - only real writing block this week
-
-the week
-- tue: otto/rowan sync - ⚠️ still on tue, rowan flying. move it tonight?
-- wed: back-to-backs 10-1, clear after
-- thu: theo 1:1, sprint demo 2pm
-- fri: light - weekly-planning slot 4:30
-
-carrying in (3)
-- 🔴 note to Sponsor on data platform access - theo/leo feedback in, unsent since wed
-- 🔴 R1.5 staging validation - still gated on gui sign-off
-- 🟡 compute-engine consolidation - asked marisol thu, clock hits tue
-
-watch
-- 10k e2e run - still going as of sun 5pm, no failures
-
-heads up
-- next week's note doesn't exist yet - run weekly-planning now instead of friday?
-```
-
-Rules specific to this loop:
-
-1. **No chases go out on a weekend.** Loops due Mon–Wed are *listed* so Monday isn't a surprise; the nudge drafts themselves wait for the Monday 12:15pm chaser (§3.4). Nobody gets pinged in his voice on a Sunday.
-2. **Monday prep is pre-built, not pre-sent.** Talking points for Monday's qualifying meetings go as threaded replies here, so the 30-min pings (§3.2) re-send something he's already seen rather than a cold draft.
-3. **Missing weekly note is the lead, not a footnote.** If Friday's wrap didn't run `weekly-planning`, the message opens with that and an offer to run it now — the week-ahead never fabricates Priorities from the prior week's note.
-4. **Thin, still.** One message. If the week is genuinely quiet, it says so in three lines rather than padding to the full shape.
-5. **Opt-out.** Until two-way Slack exists (open decision 5), skipping a given Sunday is a request in the Claude chat, not a reply to the DM.
+Retired on his call: it was never scheduled and ran once (20 Sep). The week's shape comes from `weekly-planning` on Friday (§10) and the Monday morning brief. The code is at git tag `pre-value-pass-2026-12-18`.
 
 ### 3.7 Engineering pulse — repo/PR state, computed pre-brief
 
@@ -153,14 +115,14 @@ Not a separate push. Three of Nitin's five observed Slack patterns are status-ve
 
 **Ticket keys are the spine.** A Jira key (`ABC-123`) appears in Slack messages, PR titles/branches, and meeting-note next-steps. The pulse extracts keys from all three and joins on them, which is what lets "marisol said he'd do the compute-engine consolidation" resolve to a ticket, a PR, and a status without Nitin holding the mapping in his head. Where the data team's Jira ticket is the unit of work, it — not the PR — is what the `shipping` block reports.
 
-**Computed each run (pre-brief 6:40am, pre-wrap 4:25pm, pre-week-ahead Sunday 5:25pm):**
+**Computed each run (pre-brief 6:40am, pre-wrap 4:25pm):**
 1. **Merges since last run** in watched repos — squashed to workstream level, not commit level ("R1.5 staging: 4 PRs merged incl. the compute-engine consolidation"), never a commit log.
 2. **Open PRs that are stuck** — no review activity ≥2 business days, or awaiting *his* review (the one class where he's the blocker).
 3. **Default-branch CI health** — red main, failed nightly, newly-broken checks. Red main leads; everything else is one line.
 4. **Board deltas — Jira for the data team**, GitHub Projects where a team still uses it. Tickets moved column, opened, closed, reassigned, or newly blocked in tracked projects; sprint burn where a sprint is active. Specifically flags the two cases he hits by hand today: *"he believes there's a ticket, there isn't one"* (asked in Slack, never made) and *"ticket closed, nobody said so."*
 5. **Job/pipeline runs** for watch items via the Databricks MCP where the watch item names one — degrade per guardrail 6, never block a brief on auth flakiness.
 
-**Where it surfaces:** a `shipping` block in the morning brief (§3.1) *only when non-empty*; movement lines in the EOD wrap (§3.5); a five-day roll-up in the Sunday week-ahead (§3.6); and as Friday input to `weekly-progress-reporting`, which currently reconstructs this from memory and Slack.
+**Where it surfaces:** a `shipping` block in the morning brief (§3.1) *only when non-empty*; movement lines in the EOD wrap (§3.5); and as Friday input to `weekly-progress-reporting`, which currently reconstructs this from memory and Slack.
 
 **Where it feeds the chaser (§3.4):** repo evidence is the strongest signal available for whether an assigned ask actually moved. If a chase-list loop names a repo/PR/ticket and that thing merged or closed, the loop is marked **evidence of movement** and surfaced for confirmation — "marisol's compute-engine ask: DATA-812 moved to done fri, PR #412 merged tue. close the loop?" It is **never** auto-closed. Per principle 5 the agent surfaces, it doesn't resolve; and merged ≠ what he asked for.
 
@@ -226,7 +188,7 @@ All output in Nitin's stored voice profile: lowercase openers, short direct sent
 
 **Phase 1 — skill, manually triggered (1–2 days).** Package loops 3.1–3.8 as a `DayDAG` skill alongside `weekly-planning` / `weekly-progress-reporting`. Nitin triggers "run my morning" / "run ingest" / "sweep" from Claude; the skill encodes the source recipes, formats, chase-list schema, and write-back rules. Proves the formats and the ingestion classifier with zero infrastructure. Prereq: the Atlassian connector needs an OAuth pass before the pulse can read Jira; until then §3.7 runs code-side only and says so per guardrail 6.
 
-**Phase 2 — scheduled (week 1–2).** Move the five timed loops (morning brief, noon chaser, ingest sweeps, EOD wrap, Sunday week-ahead) onto scheduled runs — the engineering pulse (§3.7) rides along as a pre-step of three of them rather than a sixth schedule — Claude scheduled tasks/Cowork if available on the plan, else a cron on the home-lab box calling the API with the same MCP connectors. Slack DM becomes the primary surface; the Claude chat becomes the escalation/refinement surface. Since there is no platform observability behind this (see below), each run appends a one-line log to `DayDAG/State.md`.
+**Phase 2 — scheduled (week 1–2).** Move the four timed loops (morning brief, noon chaser, ingest sweeps, EOD wrap) onto scheduled runs — the engineering pulse (§3.7) rides along as a pre-step of three of them rather than a sixth schedule — Claude scheduled tasks/Cowork if available on the plan, else a cron on the home-lab box calling the API with the same MCP connectors. Slack DM becomes the primary surface; the Claude chat becomes the escalation/refinement surface. Since there is no platform observability behind this (see below), each run appends a one-line log to `DayDAG/State.md`.
 
 **Phase 2 is the end state for now.** The agent runs on Nitin's own account and connectors and is not wired into any CreateOS system.
 
@@ -254,7 +216,7 @@ Re-entry gate if that changes: two-way Slack becoming the blocking pain, or some
 
 1. **Scheduling substrate for Phase 2** — Claude-native scheduled tasks vs home-lab cron + API. Cron gives full control and uses existing infra; native keeps everything in one account.
 2. **Chase-list clock defaults** — 2 business days globally, or per-owner (engineers vs execs vs external)?
-3. ~~**Weekend behavior**~~ — **decided (Sep 4)**: Sunday 5:30pm PT week-ahead push (§3.6), silent otherwise. Open sub-question: whether 5:30pm is early enough to actually move a Tuesday meeting, or whether it wants to be Sunday morning.
+3. ~~**Weekend behavior**~~ — **decided (Sep 4)**: Sunday 5:30pm PT week-ahead push (§3.6), silent otherwise; the push was retired 2026-12-18, so weekends are silent. Open sub-question: whether 5:30pm is early enough to actually move a Tuesday meeting, or whether it wants to be Sunday morning.
 4. **Engineering-pulse scope** — watch only repos/Jira projects tied to a live workstream, or every repo and board his teams touch? Narrow keeps the `shipping` block honest; wide catches the "nobody told me that shipped" case. Related: does the pulse cover team-wide activity or only work he's tracking, given rule 1 above.
 5. **Two-way Slack without a platform** — with CreateOS hosting out of scope there is no Slack app, so the connector can only send and every approval means leaving Slack for the Claude chat. Options if that grates: a minimal standalone Slack app on the home-lab box (Slack's side is not the hard part; hosting an always-on listener is), tolerate it, or reopen the platform question. Worth deciding only after ~2 weeks of Phase 2 shows how often he actually wants to reply in place.
 

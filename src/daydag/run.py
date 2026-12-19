@@ -84,7 +84,6 @@ from daydag import (
     movement,
     prep_ahead,
     recipes,
-    week_ahead,
 )
 from daydag.config import ConfigError, resolve_reference, timezone_for
 from daydag.ledger import (
@@ -128,7 +127,7 @@ __all__ = ["LOOPS", "Plan", "RunError", "Step", "main", "plan", "render"]
 #:
 #: `ship` is the odd one - it reads local git mirrors, not a connector, so its
 #: plan has no fetch steps at all. See `_calendar_windows` for the rest.
-LOOPS = ("morning", "eod", "week-ahead", "prep", "ingest", "chase", "ship", "prep-ahead")
+LOOPS = ("morning", "eod", "prep", "ingest", "chase", "ship", "prep-ahead")
 
 #: Loops that ask about FUTURE meetings. Remembering what they fetched seeds
 #: meetings that have not happened; one cancelled after the snapshot becomes a
@@ -151,8 +150,8 @@ _NO_REMEMBER = frozenset({"prep", "ingest"})
 GMAIL_FIELDS = ("id", "subject", "date", "body", "permalink")
 
 #: Loops that READ the rehydrated ledger - and therefore the only loops whose
-#: `--write-state` may project notes gaps. `week-ahead` builds its own ledger;
-#: `chase`, `ingest` and `ship` never look at one. The first gate was
+#: `--write-state` may project notes gaps. `chase`, `ingest` and `ship` never
+#: look at one. The first gate was
 #: `_NO_CALENDAR`, which handed chase an EMPTY ledger and then let `_project`
 #: write `notes_gaps=[]` over the section the morning run had just recorded.
 _NEEDS_LEDGER = frozenset({"morning", "eod", "prep"})
@@ -752,10 +751,6 @@ def _prep_ahead(
 def _extra_notes(loop: str, day: date) -> list[Step]:
     """Vault notes a loop reads BEYOND its own weekly note.
 
-    The week-ahead's is next week's note: its lead finding is that the note
-    is missing, and before #112 it was never fetched, only guessed from this
-    week's.
-
     Only the EOD wrap has any: on a Friday it reports whether next week's plan
     and next week's meeting prep actually landed, reading both through
     `sources.vault_note`. The plan never asked for them, so even once that
@@ -766,15 +761,6 @@ def _extra_notes(loop: str, day: date) -> list[Step]:
     one specific note and overloading it would make "which note is missing"
     unanswerable.
     """
-    if loop == "week-ahead":
-        this_monday, _ = recipes.week_range(day)
-        return [
-            Step(
-                "vault_notes",
-                "read it; absent is the finding - put it under `vault_notes` keyed by path",
-                {"paths": [recipes.weekly_note(this_monday + timedelta(days=7))]},
-            )
-        ]
     if loop != "eod":
         return []
     next_week = day + timedelta(days=7)
@@ -995,12 +981,10 @@ def _calendar_windows(
 
         morning      today                    matched, by luck
         eod          TOMORROW                 served today
-        week-ahead   next mon-sun, 7 windows  served today, seven times
 
-    So the two loops nobody had run were both fetching the wrong days. Kept in
-    step with the consumers deliberately - `eod_wrap` and `week_ahead` derive
-    their windows from these same `recipes` helpers, so the arithmetic (and
-    the Monday-of-next-week rule) lives in one place rather than two.
+    Kept in step with the consumer deliberately - `eod_wrap` derives its
+    windows from these same `recipes` helpers, so the arithmetic lives in one
+    place rather than two.
     """
     if loop in _NO_CALENDAR:
         # `chase` reads the chase list he maintains by hand and `ship` reads
@@ -1033,12 +1017,6 @@ def _calendar_windows(
         # attendance from (#168). `_Payloads.calendar` filters by window, so the
         # wrap's preview still sees only the day it previews.
         return [recipes.calendar_day(day), recipes.calendar_day(recipes.next_working_day(day))]
-    if loop == "week-ahead":
-        this_monday, _ = recipes.week_range(day)
-        next_monday = this_monday + timedelta(days=7)
-        # Seven requests, never one wide one - a five-day pull measured 156,681
-        # characters and exceeded the connector's output limit (#2 audit).
-        return recipes.calendar_days(next_monday, next_monday + timedelta(days=6))
     return [recipes.calendar_day(day)]
 
 
@@ -1164,12 +1142,10 @@ class _Payloads:
         bucket for ANY window, so a consumer asking for a day the plan never
         fetched was served a different day's events and could not tell:
 
-        * `eod_wrap` asks for TOMORROW and was handed today, so the wrap
-          printed this morning's 8:15 standup as tomorrow's first meeting.
-        * `week_ahead` asks for seven days, one window at a time, and was
-          handed the same single day seven times over.
+        `eod_wrap` asks for TOMORROW and was handed today, so the wrap printed
+        this morning's 8:15 standup as tomorrow's first meeting.
 
-        Neither raised. Wrong data in a push is worse than a missing section,
+        It did not raise. Wrong data in a push is worse than a missing section,
         because a missing one says so. Now an unfetched window comes back
         empty, which is a section omitted rather than a section that lies.
 
@@ -1916,8 +1892,8 @@ def render(
     snapshot = _snapshot(latest, payloads, loop=loop, now=now, tz=tz)
     gave_up: list[Row] = []
     if loop not in _NEEDS_LEDGER:
-        # `chase`, `ingest`, `ship` and `week-ahead` never read this ledger
-        # (week-ahead builds its own). Rehydrating every remembered meeting and
+        # `chase`, `ingest` and `ship` never read this ledger. Rehydrating
+        # every remembered meeting and
         # offering every note to it is a full replay of the meeting table for a
         # loop that then ignores the result - and the table grows with every
         # run, so the waste grows with the log.
@@ -1978,22 +1954,19 @@ def render(
             )
             assembled.append(morning)
             return morning.render()
-        if loop == "eod":
-            rows = _movement_rows(folder, payloads, now)
-            return eod_wrap.assemble(
-                now=now,
-                sources=sources,
-                ledger=ledger,
-                pulse=pulse,
-                movement=rows,
-                unclaimed=movement.unclaimed(
-                    rows, jira=_evening(payloads, "jira"), github=_evening(payloads, "github")
-                ),
-                unchecked=_unchecked(payloads),
-                calls=_calls(payloads, identities, folder, now),
-            ).render()
-        return week_ahead.assemble(
-            now=now, sources=sources, identities=identities, state=folder, pulse=pulse
+        # Every other loop returned above; `_known` already refused the rest.
+        rows = _movement_rows(folder, payloads, now)
+        return eod_wrap.assemble(
+            now=now,
+            sources=sources,
+            ledger=ledger,
+            pulse=pulse,
+            movement=rows,
+            unclaimed=movement.unclaimed(
+                rows, jira=_evening(payloads, "jira"), github=_evening(payloads, "github")
+            ),
+            unchecked=_unchecked(payloads),
+            calls=_calls(payloads, identities, folder, now),
         ).render()
 
     if runner is None:
@@ -2019,7 +1992,7 @@ def render(
     # handed an empty ledger would REPLACE the notes-gaps section with nothing -
     # stopped applying when `update_state` became an append (#130): projecting
     # from an empty ledger now adds nothing and harms nothing. What the gate
-    # still does is keep `chase`, `ingest`, `ship` and `week-ahead` from filing
+    # still does is keep `chase`, `ingest` and `ship` from filing
     # their derived items, and whether it should is a separate decision from
     # this one, so it stays as it is rather than being widened in passing.
     if write_state and loop in _NEEDS_LEDGER and folder is not None and records is not None:

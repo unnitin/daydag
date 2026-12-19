@@ -255,12 +255,9 @@ def _declares_note(event: Mapping[str, Any]) -> bool:
 def qualifies(event: Mapping[str, Any]) -> bool:
     """Whether a calendar entry is a meeting worth tracking or reporting.
 
-    PUBLIC because more than one loop has to agree on it. The week-ahead built
-    its own idea of "a meeting" - one check, `kind not in NON_MEETING_KINDS` -
-    against the four here, and so rendered a meeting he had DECLINED and a
-    personal errand with no attendees as part of his week, while
-    `monday_prep_queue`, reading the same events through the ledger, dropped
-    both. Two qualification paths in one module, disagreeing silently.
+    PUBLIC because more than one loop has to agree on it: two qualification
+    paths disagreeing silently once rendered a declined meeting and a personal
+    errand as part of his week.
 
     Deliberately inclusive. A false positive costs one line in a brief that
     says "no notes"; a false negative is a meeting the system cannot see at all.
@@ -469,50 +466,8 @@ class Ledger:
         ]
 
 
-def part_of_the_week(event: Mapping[str, Any]) -> bool:
-    """Whether an entry belongs on the page describing his week.
-
-    Close to `qualifies`, and deliberately NOT the same question. `qualifies`
-    asks "should the ledger track this for notes", and answers no for a record
-    missing the fields it reads. Here the question is "is this his week", where
-    dropping an unreadable record loses a real meeting from the page - the
-    under-reporting failure he has no way to notice, as against a stray line he
-    skims past.
-
-    So this drops only what it can POSITIVELY read as not his week:
-
-      * a response he declined
-      * a non-meeting kind - OOO, a focus block, a hold
-      * a solo entry he organised himself, which means `attendees` is PRESENT
-        and holds fewer than two people. Present-and-empty is a personal
-        errand; ABSENT is a record we cannot judge, and that one is kept.
-
-    Two things `qualifies` decides that this does NOT, both on purpose: an
-    unreadable record (above), and the organizer fallback - a solo entry with
-    attendees present and no `organizer_is_self` is dropped by the ledger
-    unless someone else organised it, and kept here, because "not enough
-    information to track for notes" is not "not his week". Say both, because
-    the first version of this docstring said "differs in one case" and the
-    code differed in two.
-    """
-    if _positively_not_his_meeting(event):
-        return False
-    attendees = event.get("attendees")
-    if attendees is not None and event.get("organizer_is_self"):
-        people = [a for a in attendees if not _is_resource(a)]
-        if len(people) < 2:
-            return False
-    return True
-
-
 def _positively_not_his_meeting(event: Mapping[str, Any]) -> bool:
-    """The two rules `qualifies` and `part_of_the_week` share, held once.
-
-    Both predicates opened with these same two checks, default literals
-    included. Two copies of a default is how "two qualification paths
-    disagreeing silently" - the failure `qualifies` exists to close - would
-    have come back through the front door.
-    """
+    """A declined response or a non-meeting kind, default literals included."""
     return (
         event.get("response_status", "needsAction") in DISQUALIFYING_RESPONSES
         or event.get("kind", "meeting") in NON_MEETING_KINDS

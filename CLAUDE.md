@@ -18,7 +18,7 @@ Ownership map (from the weekly notes, stable): **VP-AI** → A&R Discovery + AI 
 addresses, titles, the DM with Nitin, the group DMs they sit in, and how often
 he has met them - keyed by role token, learned from every PAST meeting the
 morning/wrap/prep loops seed, corrected by hand when wrong (a stated fact
-outranks an inferred one; `prep` reads it, brief and week-ahead still read
+outranks an inferred one; `prep` reads it, the brief still reads
 `PREP_LEADERSHIP` until #119):
 
 ```sh

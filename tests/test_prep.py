@@ -30,7 +30,7 @@ tripwire that replaced the interrupt gate.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -178,123 +178,6 @@ def identities(tmp_path):
         encoding="utf-8",
     )
     return Identities.from_file(env)
-
-
-def test_sources_span_the_last_four_weeks(identities):
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities)
-    start, end = plan.window
-    assert end == MONDAY_9AM.date()
-    assert (end - start).days == prep.LOOKBACK_DAYS
-
-
-def test_sources_ask_gmail_for_that_meetings_notes_by_exact_title(identities):
-    """The #2 audit's correction, used where it pays: the subject is exact.
-
-    Body matching cannot separate two back-to-back 1:1s, which is the case that
-    actually breaks a prep ping - it prepares the wrong meeting.
-    """
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities)
-    assert 'subject:"Pod Steering"' in plan.gemini
-    assert "from:gemini-notes@google.com" in plan.gemini
-    assert plan.degraded == ()
-
-
-@pytest.mark.guardrail
-def test_a_title_that_cannot_be_quoted_degrades_to_a_dated_sweep(identities):
-    """Guardrail 6: a named degrade, never a query that silently matches nothing.
-
-    `recipes.gmail_gemini_notes` refuses a title containing a quote rather than
-    escaping it wrong. Prep must survive that, and say that it did.
-    """
-    row = _row("s", 'The "Dream" Steering', MONDAY_9AM, attendees=(NITIN, VP_DATA))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities)
-    assert "subject:" not in plan.gemini
-    assert "after:" in plan.gemini
-    assert any("title" in reason for reason in plan.degraded)
-
-
-def test_slack_queries_are_channel_scoped_by_id(identities):
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities, channels=("${SLACK_CH_POD}",))
-    assert len(plan.slack) == 1
-    assert "in:<#CPODCHANNEL>" in plan.slack[0]
-    assert "sort:" not in plan.slack[0]
-
-
-@pytest.mark.guardrail
-def test_an_unresolvable_channel_degrades_rather_than_dropping_the_ping(identities):
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities, channels=("#pod-discovery",))
-    assert plan.slack == ()
-    assert any("pod-discovery" in reason for reason in plan.degraded)
-
-
-def test_sources_name_the_weeks_meeting_prep_note(identities):
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, MONDAY_9AM, identities=identities)
-    assert plan.prep_note.endswith("Meeting Prep/0907-0911.md")
-
-
-def test_sources_names_the_meetings_week_not_the_caller_week(identities):
-    """`prep_note` is `meeting_prep(row.start)`, never `meeting_prep(now)`.
-
-    They agree for a same-day, 30-min ping - which is why this looked right -
-    and disagree the first time `sources()` runs ahead of time, from a
-    different week: the Sunday week-ahead (SPEC 3.6) builds Monday's prep the
-    evening before, from the closing week. Naming `now`'s week there pointed
-    at a real file, just the wrong one - Meeting Prep for the week ending, not
-    the week the meeting is actually in.
-    """
-    sunday_before = MONDAY_9AM - timedelta(hours=15, minutes=30)  # sun 5:30pm
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    plan = prep.sources(row, sunday_before, identities=identities)
-    assert plan.prep_note.endswith("Meeting Prep/0907-0911.md"), (
-        f"named the caller's week instead of the meeting's: {plan.prep_note}"
-    )
-
-
-def test_a_naive_meeting_start_names_its_own_wall_clock_day_not_the_hosts():
-    """`_local_day` must not reinterpret a naive start via the host's zone.
-
-    Found by `/code-review` on the fix above: `.astimezone()` called directly
-    on a NAIVE value adopts whatever zone the runner has - the same failure
-    class `brief._local` guards against for an event's start, and the reason
-    that fix reads `start.replace(tzinfo=PACIFIC)` first rather than calling
-    `.astimezone(PACIFIC)` on the naive value straight away. A midnight-thirty
-    meeting is the case that catches a host-zone leak: under a host east of
-    Pacific it would roll back to the PRIOR calendar day.
-    """
-    early = datetime(2026, 9, 7, 0, 30)  # naive - no host zone should move this
-    assert prep._local_day(early) == date(2026, 9, 7)
-
-
-def test_sources_refuse_a_row_that_does_not_qualify(identities):
-    row = _row("su", "DE Standup", MONDAY_9AM)
-    with pytest.raises(prep.PrepError):
-        prep.sources(row, MONDAY_9AM, identities=identities)
-
-
-def test_sources_refuse_a_naive_now(identities):
-    """The 4-week window is bounded by local days, so the zone is load-bearing.
-
-    Same failure as the overnight cutoff: a naive `now` passed on a Pacific
-    laptop and was seven hours - and at the edges a whole day - wrong on a
-    UTC runner.
-    """
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    with pytest.raises(prep.PrepError):
-        prep.sources(row, MONDAY_9AM.replace(tzinfo=None), identities=identities)
-
-
-def test_sources_never_perform_io(identities, monkeypatch):
-    """Pure by construction, so the part that must be right is checkable."""
-    monkeypatch.setattr(
-        "socket.socket", lambda *a, **k: pytest.fail("prep.sources opened a socket")
-    )
-    row = _row("s", "Pod Steering", MONDAY_9AM, attendees=(NITIN, VP_DATA, "e@example.com"))
-    prep.sources(row, MONDAY_9AM, identities=identities, channels=("${SLACK_CH_POD}",))
 
 
 # ---------------------------------------------------------------------------

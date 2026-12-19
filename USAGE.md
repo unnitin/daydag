@@ -27,7 +27,7 @@ query over the connectors, shapes the results, renders the push. You read it in
 the terminal. Nothing is sent anywhere.
 
 That is the whole interface. `SKILL.md` maps the other phrasings ("wrap up",
-"week ahead").
+"chase").
 
 ### Expenses
 
@@ -72,15 +72,14 @@ live in `reference/rippling-expenses.md`.
 | Ask | Status |
 |---|---|
 | "run my morning" | **runs, but is rewritten before sending.** Run against real data repeatedly and the notes-gap section matches hand-checked ground truth, but the render is 23,000 to 59,000 characters against Slack's 5,000 per message, so every brief since 21 Sep was rewritten by hand (#185). |
-| "week ahead" | **works.** Run against a real week (68 events); flags clashes and reads the plan of record. |
 | "wrap up" | **runs**, including the Friday planning-outcome section, which never rendered before [#95](https://github.com/unnitin/daydag/issues/95). Exercised against real payloads rather than a live Friday. |
 | "prep me for X" | **works.** Names a meeting or a person, searches 7 days, and asks which one when the name matches several. |
 | "prep tomorrow's calls" / `prep-ahead` | **runs**, new in [#171](https://github.com/unnitin/daydag/issues/171). Evening, with the wrap: preps the next working day's calls that match `## Prep rules` in `DayDAG/Watchlist.md`. Checked against Monday 9/28's real calendar; not yet run end to end. |
 | "ingest", "chase", "what shipped" | **run**, newly wired in [#95](https://github.com/unnitin/daydag/issues/95). `chase` reads `State.md`; `ship` needs a Pulse built from the mirrors: pass `--mirrors` (and `--log`, so the cursors persist). |
 | "file my receipts" | **runs**, new 2026-10-15 (`expenses` skill). Uber parsed against his real mail; the forward to Rippling's receipts inbox is unverified until the first one is seen landing, so the first run sends one and checks. |
 
-All eight loops the skill advertises are now reachable. Two — morning and
-week-ahead — have been checked against real data end to end; the rest have run,
+All seven loops the skill advertises are now reachable. One — the morning — has
+been checked against real data end to end; the rest have run,
 which is not the same thing.
 
 ## One-time setup
@@ -134,7 +133,7 @@ encodings bite, and both fail quietly in the direction of saying *less*:
 - **`vault: null`** means the weekly note does not exist. `""` means it exists
   and is empty, and renders nothing at all. Omitting the key means you could
   not reach the vault. `vault` is this week's note only; any other note the
-  plan names (next week's, for the week-ahead and the Friday wrap) goes under
+  plan names (next week's, for the Friday wrap) goes under
   `vault_notes` keyed by path, `null` for one that does not exist.
 - **`notes_attached`** on a calendar record is the notes-gap signal. Set it
   from `usp=meet_tnfm_calendar` in an attachment's `fileUrl` — not the
@@ -305,7 +304,7 @@ it, and a correction made after someone was already observed folds the observed
 entry into the role you named.
 
 Today `prep` reads leadership from here (unioned with `PREP_LEADERSHIP`); the
-morning brief and week-ahead still read the `.env` list until #119.
+morning brief still reads the `.env` list until #119.
 
 The Slack roster and the per-person DM/group ids that used to be `.env` keys
 live here now. `.env` keeps only the principal's id, because that has to be

@@ -9,7 +9,6 @@ USING IT
     found.render()                          # -> the line to show when `one` is None
     point("what", "why now", quote=q, permalink=link, source="slack")
     build(row, reason, points).render()     # -> the prep text, headline first
-    sources(row, now, identities=ids, channels=chans, terms=words)   # -> SourcePlan
 
 CONTRACTS
     1. Qualification is the LEDGER's, narrowed - never re-derived. `Ledger`
@@ -79,18 +78,13 @@ WHY IT EXISTS
     could fire a push on its own clock lands, and names the gate to restore.
 
 KNOWN LIMIT
-    `LOOKBACK_DAYS` is 28 and fixed. A meeting that recurs monthly gets one
-    prior instance to draw on, which is thin; a weekly gets four.
-
     The headline is `voice`'s prep template: "<meeting> in 30 - talking points
     in thread", whatever the real lead is, and `PrepPing.render` prints the
     points directly beneath it rather than in a thread. A prep he asked for on
     Monday for a Thursday meeting says "in 30" too.
 
-    `sources` has one caller, the week-ahead's Monday queue, and nothing reads
-    the plan that queue builds. `run` does not call it: a prep's points come
-    from the overnight Slack payload (`run._points`), because the two-phase
-    plan cannot know the row before the fetch.
+    A prep's points come from the overnight Slack payload (`run._points`),
+    because the two-phase plan cannot know the row before the fetch.
 
     Selector matching is tokens, not identity. It does not know that "Wren"
     and `wren.alder@` are the same person as "Wren Alder" in a title - only
@@ -116,9 +110,9 @@ KNOWN LIMIT
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import datetime, tzinfo
 from enum import Enum
 from typing import Any
 
@@ -126,15 +120,11 @@ from daydag.ledger import Row
 from daydag.recipes import (
     PACIFIC,
     RecipeError,
-    gmail_gemini_notes,
-    meeting_prep,
-    slack_search,
 )
 from daydag.voice import Push, render
 
 __all__ = [
     "HORIZON_DAYS",
-    "LOOKBACK_DAYS",
     "MAX_POINTS",
     "NO_MATERIAL",
     "UNSOURCED",
@@ -144,12 +134,10 @@ __all__ = [
     "PrepPing",
     "Reason",
     "Selection",
-    "SourcePlan",
     "build",
     "point",
     "prep_worthy",
     "select",
-    "sources",
 ]
 
 
@@ -162,9 +150,6 @@ class PrepError(RecipeError):
     there.
     """
 
-
-#: "the last ~4 weeks" of that meeting's notes, as days.
-LOOKBACK_DAYS = 28
 
 #: Section 3.2 says 3-5. Only the ceiling is enforced - see :func:`build`.
 MAX_POINTS = 5
@@ -267,8 +252,8 @@ class Audience:
         UNIONED with the `PREP_LEADERSHIP` CSV, not either/or. The first version
         used the CSV only while the store was empty, so the first name added to
         the store silently dropped every configured leader - the CEO in .env
-        stopped qualifying the moment the CTO was entered. And `brief` /
-        `week_ahead` still read the CSV (#119), so it has to keep working.
+        stopped qualifying the moment the CTO was entered. And `brief` still
+        reads the CSV (#119), so it has to keep working.
 
         Internal domains: `ORG_EMAIL_DOMAIN`, or - when that is unset - the
         domain of `EMAIL_PRINCIPAL`. He works for the org; his address is its
@@ -448,107 +433,6 @@ def select(
 
     found = [row for row in rows if now <= row.start < until and _matches(row, wanted, principal)]
     return Selection(tuple(sorted(found, key=lambda r: r.start)), phrase, tz)
-
-
-# ---------------------------------------------------------------------------
-# sources: the File 2 recipe, as queries for one meeting
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class SourcePlan:
-    """The queries to run for one meeting, and what could not be built."""
-
-    window: tuple[date, date]
-    gemini: str
-    slack: tuple[str, ...]
-    prep_note: str
-    #: Named degradations, guardrail 6. Empty means every source was asked.
-    degraded: tuple[str, ...] = ()
-
-
-def sources(
-    row: Row,
-    now: datetime,
-    *,
-    identities: Mapping[str, str],
-    channels: Sequence[str] = (),
-    terms: Sequence[str] = (),
-) -> SourcePlan:
-    """The last ~4 weeks of this meeting, as literal queries.
-
-    Every query comes from :mod:`daydag.recipes` rather than being written here
-    - that module exists because loops that write their own queries drift, and
-    the drift only shows up as a prep that quietly omits a week.
-
-    Raises `PrepError` for a naive ``now``, and for a row `prep_worthy` turns
-    down under the `.env` audience (`Audience.from_identities`).
-    """
-    if now.tzinfo is None:
-        raise PrepError("now must be timezone-aware; the lookback is bounded by local days")
-    audience = Audience.from_identities(identities)
-    if prep_worthy(row, audience) is None:
-        raise PrepError(f"{row.summary!r} does not qualify for a prep ping; nothing to source")
-
-    end = now.astimezone(PACIFIC).date()
-    start = end - timedelta(days=LOOKBACK_DAYS)
-    degraded: list[str] = []
-
-    try:
-        # Subject, not body: the #2 audit found Gemini's subject is rigidly
-        # `Notes: "<title>" <date>`, and body matching cannot separate two
-        # back-to-back 1:1s - which for a prep means prepping the wrong one.
-        gemini = gmail_gemini_notes(title=row.summary, after=start, before=end)
-    except RecipeError as exc:
-        degraded.append(f"meeting title is not searchable as a subject ({exc}); swept by date")
-        gemini = gmail_gemini_notes(after=start, before=end)
-
-    queries: list[str] = []
-    for channel in channels:
-        try:
-            queries.append(
-                slack_search(
-                    channel=channel,
-                    after=start,
-                    before=end,
-                    terms=terms,
-                    identities=identities,
-                )
-            )
-        except RecipeError as exc:
-            # One unresolvable channel must not take the prep with it. Named,
-            # because a channel silently dropped is a silence nobody checked.
-            degraded.append(f"{channel}: {exc}")
-
-    return SourcePlan(
-        window=(start, end),
-        gemini=gemini,
-        slack=tuple(queries),
-        # The MEETING's week, not `now`'s. They agree for a same-day prep -
-        # which is why this shipped looking right - and disagree the first
-        # time `sources()` is built ahead of time, from a different week: the
-        # week-ahead loop (SPEC 3.6) calls this on Sunday night for Monday's
-        # meetings, and `meeting_prep(end)` there named Meeting
-        # Prep/<the closing week>.md - a real file, just the wrong one.
-        prep_note=meeting_prep(_local_day(row.start)),
-        degraded=tuple(degraded),
-    )
-
-
-def _local_day(start: datetime) -> date:
-    """``start``'s calendar day in the principal's zone.
-
-    A naive ``start`` is assumed to already be his local wall-clock time - the
-    same contract `brief._local` and `week_ahead._local` use for an event's
-    start - never reinterpreted via the host's zone: plain `.astimezone()` on a
-    naive value adopts whatever zone the *runner* has, which is exactly the
-    class of bug `slack_overnight` and `_as_of` were both fixed for elsewhere in
-    this codebase. `Ledger.seed_day` passes the calendar's `start` through
-    untouched, so a naive one can reach here (the week-ahead calls `sources()`
-    the evening before the meeting); it is read as wall-clock rather than
-    raising.
-    """
-    return (start if start.tzinfo else start.replace(tzinfo=PACIFIC)).astimezone(PACIFIC).date()
 
 
 # ---------------------------------------------------------------------------
