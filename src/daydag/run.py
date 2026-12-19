@@ -33,8 +33,8 @@ CONTRACTS - break one and the guarantee is gone
     4. `now` must be timezone-aware, because `brief.assemble` refuses a naive
        one - the overnight cutoff is an hour of his day and guessing which day
        is not a thing to do quietly. The runner does not re-add the guess.
-    5. Rendering is not sending. This returns text; `daydag.delivery` is the
-       only thing that posts, and it has no destination parameter.
+    5. Rendering is not sending. This returns text; the agent that ran the
+       loop posts it to the principal's DM, and nothing in the package sends.
 
 WHY IT EXISTS
     Every module took its world as an argument and nothing supplied one. The

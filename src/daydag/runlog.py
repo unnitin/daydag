@@ -58,7 +58,7 @@ KNOWN LIMIT
     succeeded.
 
     The rows this package writes are `REACHED` rows: `run.render` observes one
-    for the loop it rendered, `delivery` one per message posted. A source a
+    for the loop it rendered. A source a
     brief could not check is named in the push (`brief.Reader`) and is not on
     the run row. The skip words are for a caller that has a skip to report.
 """
@@ -83,7 +83,7 @@ RUN = "run"
 # -- what a row says about one source ---------------------------------------
 #
 # The words a row handed to `Run.observe` carries: a status on every row, a
-# reason on a skipped one. This module owns them; `run` and `delivery` import
+# reason on a skipped one. This module owns them; `run` imports
 # `REACHED` from here for the rows they write. They were the `smoke`
 # pre-flight's words until it was retired with no caller, and the strings are
 # unchanged so a row already in the log reads the same.

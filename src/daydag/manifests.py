@@ -96,9 +96,7 @@ LIST_KEYS = ("writes", "reads", "consumes", "emits")
 SENSITIVITIES = frozenset({"private", "shared"})
 
 #: The one autonomous Slack destination this system may ever address (SPEC
-#: guardrail 1). Named rather than left implicit inside `PRIVATE_SURFACES` so
-#: `daydag.delivery` - the module that actually sends there - imports the
-#: identifier instead of carrying a second hand-typed copy of the string.
+#: guardrail 1), named so the guardrail that pins it reads as a rule.
 DM_SURFACE = "slack:dm-nitin"
 
 # Surfaces a `sensitivity: private` skill may reach. Everything else has an

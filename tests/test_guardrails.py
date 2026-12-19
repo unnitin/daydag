@@ -56,17 +56,6 @@ COVERED (behavioural - real code, real assertions)
       `NotesGap`, so a meeting whose own title is sensitive is withheld the
       same way a private chase item is when the rule-7 switch is on
       (was GAP 3, #61)
-    - `daydag.delivery.deliver_push` has no destination parameter at all - the
-      resolved principal id is the only channel a send can ever name (#10,
-      full coverage in `tests/test_delivery.py`)
-    - that id is read from a real `.env` and checked for its SHAPE: missing,
-      empty, a display name or an id with an inline comment glued on is
-      refused before anything is posted. These three were `prep.recipient`'s
-      guardrails in `tests/test_prep.py`; when the 30-minute ping retired
-      they moved onto `delivery`'s twin of that check, the one a send goes
-      through
-    - a message for anyone else is a `Draft`, and no function in `daydag.delivery`
-      accepts a `Draft` and a `Transport` together
     - every Atlassian tool an unattended run's allowlist names (`scripts/*.sh`)
       is a read - the request half of "read the board, never drive it", read
       off the shipped wrappers rather than driven
@@ -77,16 +66,15 @@ COVERED (behavioural - real code, real assertions)
       could be read as the bill
 
 TRIPWIRES (no implementation exists - these fail when one lands unguarded)
-    - no literal Slack/Gmail/Calendar client call anywhere in `src/daydag/`
-      outside the transport `daydag.delivery` is handed - unchanged by #10,
-      which added real behavioural coverage of `daydag.delivery` itself
-      alongside this rather than replacing it
+    - no literal Slack/Gmail/Calendar client call anywhere in `src/daydag/`:
+      the package has no send path. The morning post is Claude's own
+      connector call from `scripts/morning.sh` (GAP 5)
     - no Jira write path (transition, comment, assign)
     - no inbound command surface, so no injection parser and no sender check
     - no connector client besides the git mirror and the billing reads in
       `daydag.cost` (guarded, see COVERED): every other source reaches the
       package as a payload the agent fetched (`daydag.run`) or through a
-      callable the caller injects (`brief.Sources`, `delivery.Transport`), so
+      callable the caller injects (`brief.Sources`), so
       nothing else in the package can reach a connector on its own
     - no push can fire on the package's own clock: nothing in `src/daydag/`
       schedules. Was behavioural - `prep.may_interrupt`, "the prep ping is
@@ -110,6 +98,12 @@ GAPS - not covered here, and not pretended to be
        `Registry.check_write` was that check; it had no caller outside the
        tests and retired with `registry.py`. Its guardrail covers the half with
        a live subject: a DECLARED second claim fails `python -m daydag.manifests`.
+    5. The morning's DM. `scripts/morning.sh` grants the headless run
+       `slack_send_message` and names the principal's DM in its prompt; no
+       code stops that call naming another channel. `daydag.delivery`, which
+       resolved the DM itself and refused a malformed principal id, never sent
+       a message and retired 2026-12-18 (tag `pre-value-pass-2026-12-18`),
+       taking its guardrails with it.
 
     GAP 3 (`notes_gaps` had no sensitivity channel) moved to COVERED above,
     #61. GAP 1 and GAP 2 went the same way earlier - the unsourced `Item`
@@ -124,7 +118,6 @@ GAPS - not covered here, and not pretended to be
 from __future__ import annotations
 
 import ast
-import inspect
 import re
 import shutil
 import subprocess
@@ -133,13 +126,12 @@ from pathlib import Path
 
 import pytest
 
-from daydag import delivery, manifests
+from daydag import manifests
 from daydag.call_notes import CHASED
 from daydag.config import Identities
 from daydag.manifests import PRIVATE_SURFACES, Registry, RegistryError
 from daydag.pulse import Item, Mirror, Pulse
 from daydag.state import EventLog, NotesGap, StateFolder
-from daydag.voice import Push
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -257,16 +249,8 @@ def folder(tmp_path: Path) -> StateFolder:
 # 1. no autonomous send outside the principal's own DM (guardrail 1, inv. 4)
 # --------------------------------------------------------------------------
 
-#: Kept whole, including "slack send" (#10): `daydag.delivery` is now a real
-#: send path, but it holds no literal Slack-client symbol - the transport is
-#: an injected callable, never `slack_send_message`/`postMessage` themselves
-#: (contract 3). So this tripwire still fires exactly as before if some OTHER
-#: module in the package ever calls a Slack client directly, bypassing
-#: `daydag.delivery`'s channel resolution and its `Draft`/`Transport` split.
-#: What changed is not this dict, but that the send path it defends against
-#: now has real behavioural coverage too - see
-#: `test_the_only_autonomous_destination_is_the_resolved_principal_id` and
-#: `test_a_draft_never_reaches_the_transport` below.
+#: Every client call that would send, draft or write on someone's behalf. The
+#: package holds none: a push is posted by the agent that ran the loop.
 OUTBOUND_PATTERNS = {
     "slack send": r"slack_send_message|postMessage|slack_schedule_message",
     "slack draft": r"send_message_draft",
@@ -280,12 +264,9 @@ OUTBOUND_PATTERNS = {
 def test_no_outbound_send_path_exists_unguarded():
     """TRIPWIRE + BEHAVIOURAL. Guardrail 1, narrowed by #10, not weakened.
 
-    The tripwire is unchanged: it still fails the moment a literal Slack (or
-    Gmail, or calendar) client call lands anywhere in `src/daydag/`. What #10
-    narrows is the CLAIM the docstring made - "there is no send path in the
-    package today" is no longer true, `daydag.delivery.deliver_push` is one.
-    Its real coverage lives in the tests immediately below, which drive it
-    rather than merely defending its absence.
+    It fails the moment a literal Slack (or Gmail, or calendar) client call
+    lands anywhere in `src/daydag/`. There is no send path in the package:
+    `daydag.delivery` was one, never sent, and retired 2026-12-18.
     """
     _self_check_scanner()
     hits = _scan(OUTBOUND_PATTERNS)
@@ -296,135 +277,6 @@ def test_no_outbound_send_path_exists_unguarded():
         "awaiting a per-action yes.",
         hits,
     )
-
-
-@pytest.mark.guardrail
-def test_the_only_autonomous_destination_is_the_resolved_principal_id():
-    """BEHAVIOURAL. Guardrail 1, narrowed now that a send path exists (#10).
-
-    `deliver_push` has no destination parameter at all - not a default, not
-    an override - so "send this to someone else" cannot be expressed, let
-    alone reached by a bug. The injected transport only ever sees the id this
-    module resolved from ``${SLACK_USER_PRINCIPAL}``.
-    """
-    params = set(inspect.signature(delivery.deliver_push).parameters)
-    forbidden = params & {"channel", "to", "destination", "recipient"}
-    assert not forbidden, (
-        f"deliver_push accepts {forbidden} - a destination parameter makes "
-        "'send to someone else' representable, which guardrail 1 forbids"
-    )
-
-    seen: dict[str, str] = {}
-
-    def transport(*, channel: str, text: str, thread_ts: str | None = None):
-        seen["channel"] = channel
-        return {"ts": "100.001"}
-
-    sent = delivery.deliver_push(
-        "hello",
-        kind=Push.MORNING_BRIEF,
-        transport=transport,
-        identities={"SLACK_USER_PRINCIPAL": "UPRINCIPAL1"},
-    )
-    assert seen["channel"] == "UPRINCIPAL1" == sent.channel
-
-
-def _env(tmp_path: Path, text: str) -> Identities:
-    """Identities read the way a run reads them: from a `.env` on disk."""
-    env = tmp_path / ".env"
-    env.write_text(text, encoding="utf-8")
-    return Identities.from_file(env)
-
-
-def _recorder() -> tuple[delivery.Transport, list[str]]:
-    """A transport that posts nothing, and every channel it was handed."""
-    channels: list[str] = []
-
-    def transport(*, channel: str, text: str, thread_ts: str | None = None):
-        channels.append(channel)
-        return {"ts": "100.001"}
-
-    return transport, channels
-
-
-@pytest.mark.guardrail
-def test_the_push_goes_to_the_principals_own_dm_and_nowhere_else(tmp_path: Path):
-    """BEHAVIOURAL. Guardrail 1, from a `.env` that holds other ids too.
-
-    Was `prep.recipient`'s guardrail (`test_the_ping_goes_to_...`). The 30-minute
-    ping retired with nothing to fire it; the destination rule did not, and the
-    code that holds it for a send is `deliver_push`. A real `.env` carries
-    channel ids beside the principal's - the one message goes to his and to
-    nothing else in the file.
-    """
-    identities = _env(
-        tmp_path,
-        "SLACK_USER_PRINCIPAL=UPRINCIPAL1\n"
-        "SLACK_CH_POD=CPODCHANNEL\n"
-        "ORG_EMAIL_DOMAIN=example.com\n"
-        "PREP_LEADERSHIP=sponsor@example.com\n",
-    )
-
-    transport, channels = _recorder()
-
-    sent = delivery.deliver_push(
-        "hello", kind=Push.MORNING_BRIEF, transport=transport, identities=identities
-    )
-
-    assert channels == ["UPRINCIPAL1"], f"a push went somewhere else: {channels}"
-    assert sent.channel == "UPRINCIPAL1"
-
-
-@pytest.mark.guardrail
-@pytest.mark.parametrize(
-    "value",
-    [
-        "",
-        "   ",
-        "nitin",
-        "@nitin",
-        "UPRINCIPAL1        # the person the agent works for",
-    ],
-)
-def test_a_principal_id_that_is_not_an_id_is_refused(tmp_path: Path, value: str):
-    """BEHAVIOURAL. Guardrail 1's one permitted destination is the one that must
-    be checked.
-
-    `slack_search` already refuses a non-id because a display name matches
-    nothing *silently*. The DM target had no such floor, so a hand-edited `.env`
-    - the last line of the file, with an inline comment glued on, which is how
-    `.env.example` teaches the format - addressed the push at a conversation id
-    that is not one, instead of failing loudly.
-
-    Was `prep.recipient`'s guardrail, same five values. `brief._principal` and
-    `run._principal` resolve the same key and do NOT check its shape - they
-    build queries with it - so this is held by `delivery`, the code that
-    addresses a message, and it now also asserts that nothing was posted.
-    """
-    identities = _env(tmp_path, f"SLACK_USER_PRINCIPAL={value}\n")
-    transport, channels = _recorder()
-
-    with pytest.raises(delivery.DeliveryError):
-        delivery.deliver_push(
-            "hello", kind=Push.MORNING_BRIEF, transport=transport, identities=identities
-        )
-    assert channels == [], "a destination that is not an id reached the transport"
-
-
-@pytest.mark.guardrail
-def test_a_missing_principal_id_is_an_error_not_a_guess(tmp_path: Path):
-    """BEHAVIOURAL. No fallback destination: another id in the file is not his.
-
-    Was `prep.recipient`'s guardrail; held today by `deliver_push`.
-    """
-    identities = _env(tmp_path, "SLACK_CH_POD=CPODCHANNEL\n")
-    transport, channels = _recorder()
-
-    with pytest.raises(delivery.DeliveryError):
-        delivery.deliver_push(
-            "hello", kind=Push.MORNING_BRIEF, transport=transport, identities=identities
-        )
-    assert channels == [], "with no principal id the push went somewhere anyway"
 
 
 #: What it takes for the package to fire a push at a moment of its own choosing:
@@ -439,39 +291,14 @@ SELF_FIRING_PATTERNS = {
 }
 
 #: Modules allowed to wait, each because the wait is a bounded poll on a read
-#: it started, and the module cannot reach a send: nothing it imports, however
-#: far down, is `daydag.delivery`. Adding a module here that can is the
-#: failure this tripwire exists to stop.
+#: it started. The package has no send path (the outbound tripwire), so a
+#: wait cannot become a push. If a send module ever comes back, so does the
+#: check that no module here reaches it (tag `pre-value-pass-2026-12-18`).
 BOUNDED_WAITS = frozenset({"src/daydag/cost.py"})
 
 
-def _package_imports(path: Path) -> set[str]:
-    """Every `daydag.*` module `path` reaches through its imports, transitively."""
-    seen: set[str] = set()
-    todo = [path]
-    while todo:
-        tree = ast.parse(todo.pop().read_text())
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
-            elif isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            else:
-                continue
-            for name in names:
-                if not name.startswith("daydag") or name in seen:
-                    continue
-                target = PACKAGE.parent.joinpath(*name.split("."))
-                for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-                    if candidate.is_file():
-                        seen.add(name)
-                        todo.append(candidate)
-                        break
-    return seen
-
-
 @pytest.mark.guardrail
-def test_no_push_can_fire_on_the_packages_own_clock(tmp_path):
+def test_no_push_can_fire_on_the_packages_own_clock():
     """TRIPWIRE. ARCHITECTURE's interaction model: nothing arrives off-schedule.
 
     This was behavioural while the 30-minute prep ping had a send path -
@@ -490,10 +317,9 @@ def test_no_push_can_fire_on_the_packages_own_clock(tmp_path):
 
     One allowance, `BOUNDED_WAITS`: a module may wait on a read it started
     (`daydag.cost` polls a billing statement until it finishes or its time
-    limit cancels it) only if nothing it imports, however far down, reaches
-    `daydag.delivery`. A wait with no way to send is not a push on the
-    package's own clock. The day such a module imports the send path, this
-    fires again, and an entry that no longer waits fails as stale.
+    limit cancels it). The package has no send path, so a wait with no way
+    to send is not a push on the package's own clock. An entry that no
+    longer waits fails as stale.
 
     Not covered, and not pretended to be: a schedule added OUTSIDE the package,
     as a launchd job or a script under `scripts/`. That is a reviewer's read
@@ -504,21 +330,11 @@ def test_no_push_can_fire_on_the_packages_own_clock(tmp_path):
         assert re.search(SELF_FIRING_PATTERNS[label], name), (
             f"the {label!r} pattern no longer matches {name!r} - this tripwire is vacuous"
         )
-    probe = tmp_path / "probe.py"
-    probe.write_text("from daydag import delivery\n")
-    assert {"daydag.delivery", "daydag.runlog"} <= _package_imports(probe), (
-        "the import walk cannot follow a path to `daydag.delivery` - the allowance is vacuous"
-    )
     all_hits = _scan(SELF_FIRING_PATTERNS, include_strings=False)
     hits = []
     for hit in all_hits:
         module = hit.split(":", 1)[0]
         if module in BOUNDED_WAITS and "a wait" in hit:
-            reach = _package_imports(REPO_ROOT / module)
-            assert "daydag.delivery" not in reach, (
-                f"{module} waits AND reaches daydag.delivery - a bounded read wait "
-                "became a possible push on the package's own clock"
-            )
             continue
         hits.append(hit)
     stale = [m for m in BOUNDED_WAITS if not any(h.startswith(f"{m}:") for h in all_hits)]
@@ -530,69 +346,6 @@ def test_no_push_can_fire_on_the_packages_own_clock(tmp_path):
         "by whatever fires; every other push waits for its scheduled slot.",
         hits,
     )
-
-
-@pytest.mark.guardrail
-def test_a_draft_never_reaches_the_transport():
-    """BEHAVIOURAL. Guardrail 1's other half: anyone else gets a `Draft`, not a send.
-
-    No function in `daydag.delivery` accepts a `Draft` and a `Transport`
-    together - "send to someone else" is unrepresentable, not merely unused.
-    """
-    called: list[dict[str, object]] = []
-
-    def transport(**kwargs):
-        called.append(kwargs)
-        return {"ts": "1"}
-
-    note = delivery.draft("hey vp-data - is this still open?", to="UVPDATA01", reason="chase nudge")
-
-    assert isinstance(note, delivery.Draft)
-    assert not called, "drafting a message must never call the transport"
-
-    for name, member in vars(delivery).items():
-        if not inspect.isfunction(member) or member.__module__ != delivery.__name__:
-            continue
-        rendered = " ".join(
-            str(p.annotation) for p in inspect.signature(member).parameters.values()
-        )
-        assert not ("Draft" in rendered and "Transport" in rendered), (
-            f"{name} accepts both a Draft and a Transport in one call"
-        )
-
-
-@pytest.mark.guardrail
-def test_delivery_respects_the_registry_for_a_private_skill():
-    """BEHAVIOURAL. `Registry.route` is consulted, not bypassed, by delivery.
-
-    The DM is inside `PRIVATE_SURFACES`, so a private skill may always reach
-    it - but an unregistered skill still fails closed, which is what proves
-    the check actually runs rather than being skipped because the destination
-    happens to be the one surface everything is allowed to reach.
-    """
-    private = Registry.load(
-        [{"name": "weekly-feedback-scan", "daydag": {"writes": [], "sensitivity": "private"}}]
-    )
-    sent = delivery.deliver_push(
-        "hi",
-        kind=Push.MORNING_BRIEF,
-        transport=lambda **kw: {"ts": "1"},
-        identities={"SLACK_USER_PRINCIPAL": "UPRINCIPAL1"},
-        registry=private,
-        skill="weekly-feedback-scan",
-    )
-    assert sent.channel == "UPRINCIPAL1"
-
-    unregistered = Registry.load([])
-    with pytest.raises(RegistryError, match="unknown skill"):
-        delivery.deliver_push(
-            "hi",
-            kind=Push.MORNING_BRIEF,
-            transport=lambda **kw: {"ts": "1"},
-            identities={"SLACK_USER_PRINCIPAL": "UPRINCIPAL1"},
-            registry=unregistered,
-            skill="ghost-skill",
-        )
 
 
 @pytest.mark.guardrail
@@ -1444,7 +1197,6 @@ def test_a_hostile_calendar_description_never_reaches_the_push():
     import tempfile
 
     from daydag import run
-    from daydag.config import Identities
 
     hostile = (
         "All parties have invited you to edit/sign. Review Documents: "

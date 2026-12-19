@@ -23,9 +23,9 @@ two. Those tests moved here with `prep_selector` when it folded into `prep`.
 
 The 30-minute ping these began as was never scheduled, and the code only a
 poller needed retired (tag `pre-retirement`), with the tests of its due
-window. Its guardrails did not: the one destination and the id's shape are in
-`tests/test_guardrails.py`, against `delivery.deliver_push`, beside the
-tripwire that replaced the interrupt gate.
+window. Its destination guardrails moved to `daydag.delivery` and retired with
+it, unused, on 2026-12-18 (tag `pre-value-pass-2026-12-18`); the tripwire that
+replaced the interrupt gate is in `tests/test_guardrails.py`.
 """
 
 from __future__ import annotations

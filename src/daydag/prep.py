@@ -73,9 +73,9 @@ WHY IT EXISTS
     meeting, the one push allowed to arrive off-schedule. Nothing was ever
     built to fire it, so the parts only a poller needs retired on 2026-11-21
     and are at tag `pre-retirement`: the due window and its once-per-instance
-    schedule, the interrupt gate, the DM recipient, and `delivery`'s threaded
-    reply. A tripwire in `tests/test_guardrails.py` fails when something that
-    could fire a push on its own clock lands, and names the gate to restore.
+    schedule, the interrupt gate, the DM recipient, and the threaded reply. A
+    tripwire in `tests/test_guardrails.py` fails when something that could
+    fire a push on its own clock lands, and names the gate to restore.
 
 KNOWN LIMIT
     The headline is `voice`'s prep template: "<meeting> in 30 - talking points
