@@ -334,7 +334,7 @@ U+26A0 the vault actually uses, not the emoji-presentation variant.
   sorts every line into open / answered-strike? / couldn't verify. The MORNING
   does the same for the rows it will show (#187): `plan morning` adds one
   `closure` step per Slack-cited "owed to you" / "owed by you" row the brief
-  shows, and those lines render answered (closing quote, strike it?), as-is
+  shows (in `--full`: the DM itself leaves the chase list out since 2026-12-14), and those lines render answered (closing quote, strike it?), as-is
   (read, still open) or "couldn't verify". Rows a thread cannot settle - most
   cite the meeting note they came from - are matched against `morning_sent` /
   `morning_mail_sent` (his own Slack and mail, for HIS rows) and
