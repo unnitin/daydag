@@ -29,7 +29,6 @@ from datetime import datetime, timedelta, timezone
 from daydag import prep
 from daydag.config import Identities
 from daydag.ledger import Ledger, Match
-from daydag.state import StateFolder
 from voice_check import voice_violations
 
 PT = timezone(timedelta(hours=-7))
@@ -138,10 +137,6 @@ def test_a_whole_morning_passes_through_every_module(tmp_path):
     )
     gaps = ledger.notes_gaps(as_of=MONDAY_9AM + timedelta(days=1))
     assert "Pod Steering" in gaps, "prepping a meeting does not excuse it from the gap list"
-
-    folder = StateFolder.create(tmp_path / "DayDAG")
-    folder.update_state(notes_gaps=gaps)
-    assert "Pod Steering" in folder.read_state()
 
 
 def test_a_meeting_with_nothing_behind_it_still_gets_an_honest_ping(tmp_path):

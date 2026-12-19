@@ -111,8 +111,9 @@ Outside the vault, deliberately: the vault is plaintext on every synced device,
 and iCloud corrupts a SQLite WAL touched from two machines. Anything sensitive
 goes to the log, never the vault.
 
-`--write-state` additionally writes the chase list and notes-gaps back to
-`DayDAG/State.md` in the vault. Hand-edit it freely — it is an input,
+`render ingest --write-state` additionally files the sweep's action items to
+the chase list in `DayDAG/State.md` in the vault; notes gaps are in the morning
+DM only. Hand-edit it freely — it is an input,
 re-read before every loop, and your edits win over derived state. The write
 is atomic and a compare-and-swap: an edit you make while a run is assembling
 wins and the run says it could not write, and an iCloud-evicted `State.md` is

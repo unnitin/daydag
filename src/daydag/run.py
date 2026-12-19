@@ -70,7 +70,7 @@ import json
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -112,10 +112,8 @@ from daydag.pulse import (
 from daydag.runlog import REACHED, RunLog
 from daydag.state import (
     EventLog,
-    NotesGap,
     StateFolder,
     StateNotWritable,
-    classify_sensitivity,
 )
 
 __all__ = ["LOOPS", "Plan", "RunError", "Step", "main", "plan", "render"]
@@ -149,11 +147,8 @@ _NO_REMEMBER = frozenset({"prep", "ingest"})
 #: metadata only; the body is where attendance evidence and next steps live.
 GMAIL_FIELDS = ("id", "subject", "date", "body", "permalink")
 
-#: Loops that READ the rehydrated ledger - and therefore the only loops whose
-#: `--write-state` may project notes gaps. `chase`, `ingest` and `ship` never
-#: look at one. The first gate was
-#: `_NO_CALENDAR`, which handed chase an EMPTY ledger and then let `_project`
-#: write `notes_gaps=[]` over the section the morning run had just recorded.
+#: Loops that READ the rehydrated ledger. `chase`, `ingest` and `ship` never
+#: look at one.
 _NEEDS_LEDGER = frozenset({"morning", "eod", "prep"})
 
 
@@ -1243,8 +1238,7 @@ class _Payloads:
 
 
 #: The event kind a seeded meeting is recorded under, so the next run can
-#: rehydrate it. Meetings are not sensitive as a class - a title can be, which
-#: is what `NotesGap.sensitivity` is for on the way back out.
+#: rehydrate it. Rows stay in the event log; nothing files them to the vault.
 MEETING = "meeting"
 
 
@@ -1593,8 +1587,7 @@ def _ingest(
 
     Files ONLY `call_notes.CHASED` rows, by name - today the one kind in
     `state.VAULT_BOUND`, so the narrowing is a statement of scope: a kind
-    added there later is the morning / EOD projection's to file, not this
-    loop's in passing.
+    added there later needs its own filer, not this loop's in passing.
     """
     mail = payloads.get("gmail")
     if not isinstance(mail, list):
@@ -1861,7 +1854,7 @@ def render(
     comes back is the DM, then `budget.THREAD_MARK` and one reply when the DM
     had to send rows on. ``full`` returns the unfitted render instead and
     writes nothing a later brief reads: no run-log row, no remembered
-    meetings, no State.md projection, no directory observations, no gave-up
+    meetings, no directory observations, no gave-up
     records, no fit row - it answers a "+N more" line without changing what
     tomorrow's brief says. (Opening a log that does not exist yet still
     creates it, an empty vault still gets its `DayDAG/` folder, and `main`'s
@@ -1979,7 +1972,6 @@ def render(
             active.observe([{"name": loop, "source": "daydag", "status": REACHED, "reason": ""}])
 
     gave_up_section, gave_up_titles = _gave_up_section(gave_up, tz) if gave_up else (None, [])
-    late: list[str] = []
     if loop not in _NO_REMEMBER and loop not in _LOOKS_AHEAD:
         # A prep is a QUESTION about the week ahead, not a day's seeding.
         # Remembering its seven fetched days persisted every future meeting;
@@ -1988,35 +1980,12 @@ def render(
         # became two rows - a phantom gap beside the real meeting. `_snapshot`
         # now keeps only today's rows, but prep still records nothing.
         _remember(records, snapshot)
-    # Only the ledger-carrying loops project. The original reason - that a loop
-    # handed an empty ledger would REPLACE the notes-gaps section with nothing -
-    # stopped applying when `update_state` became an append (#130): projecting
-    # from an empty ledger now adds nothing and harms nothing. What the gate
-    # still does is keep `chase`, `ingest` and `ship` from filing
-    # their derived items, and whether it should is a separate decision from
-    # this one, so it stays as it is rather than being widened in passing.
-    if write_state and loop in _NEEDS_LEDGER and folder is not None and records is not None:
-        try:
-            _project(folder, events, ledger, now)
-        except StateNotWritable as unwritable:
-            # Guardrail 6: one line, never a dead push. The brief is already
-            # assembled at this point and `main` prints the RETURN VALUE, so
-            # letting this propagate threw away a complete brief over a file
-            # the writer declined to touch - the loudest possible failure for
-            # the most conservative possible refusal.
-            refusal = f"- couldn't update State.md: {unwritable}"
-            if loop == "morning":
-                # said whole: the fit leaves it room at the foot of the DM
-                late.append(refusal)
-            else:
-                text += f"\n\n{refusal}"
     if assembled:
-        tail = "".join(f"\n\n{line}" for line in late)
         if full:
             text = assembled[0].render()
             if gave_up_section is not None:
                 text += "\n\n" + gave_up_section.render()
-            return text + tail
+            return text
         # One DM plus at most one reply. Gave-up is said once, then recorded so
         # it is not said again - but only for the titles the posts name (#185):
         # one the budget counted instead comes back tomorrow, named then. The
@@ -2025,9 +1994,8 @@ def render(
             assembled[0],
             gave_up=gave_up_section,
             gave_up_days=REPLAY_HORIZON.days,
-            budget=budget.PUSH_BUDGET - len(tail),
+            budget=budget.PUSH_BUDGET,
         )
-        fitted = replace(fitted, head=fitted.head + tail)
         if events is not None:
             said = set(gave_up_titles[: fitted.gave_up_said])
             for row in gave_up:
@@ -2192,29 +2160,6 @@ def _unchecked(payloads: Mapping[str, Any]) -> list[str]:
     ]
 
 
-def _project(folder: StateFolder, log: EventLog, ledger: Ledger, now: datetime) -> None:
-    """Add what this run learned to `State.md`, leaving the rest alone.
-
-    Through `update_state`'s own `_visible` gate rather than filtering here:
-    the runner is not a second writer with its own idea of the rules, and the
-    filter that a private carry-forward once slipped past is the one that has
-    to hold.
-
-    A notes gap is a meeting TITLE, and a title can be the sensitive fact - an
-    exit interview, a comp conversation. Meeting rows are not a vault-bound
-    kind (they reach the file through the ledger, not through `chase_items`),
-    so the mark the gate reads is decided here, per title, by the same
-    classifier every recorded item goes through. Unmarked would mean visible.
-    """
-    folder.update_state(
-        chase=log.chase_items(),
-        notes_gaps=[
-            NotesGap(title=gap, sensitivity=classify_sensitivity(gap))
-            for gap in ledger.notes_gaps(now)
-        ],
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     """`plan` writes JSON to stdout; `render` reads payloads from stdin, or
     from the file `--payloads <path>` names."""
@@ -2233,7 +2178,7 @@ def main(argv: list[str] | None = None) -> int:
     command, loop = args[0], args[1]
     # `--log <path>` is what makes a run remember: without it the ledger starts
     # empty every morning and a meeting seeded today cannot be a gap tomorrow.
-    # `--write-state` projects what the run learned back into `State.md`.
+    # `--write-state` (ingest only) files the sweep's chase items to `State.md`.
     log = args[args.index("--log") + 1] if "--log" in args[:-1] else None
     write_state = "--write-state" in args
     # `--full` prints the morning unfitted, for a terminal: the answer to a

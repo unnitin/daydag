@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from daydag.call_notes import CHASED
-from daydag.state import VAULT_BOUND, ChaseItem, EventLog, NotesGap, StateFolder
+from daydag.state import VAULT_BOUND, ChaseItem, EventLog, StateFolder
 
 #: A fixed offset, so an offset other than UTC is exercised without pulling in
 #: a tz database or depending on the machine's own zone.
@@ -221,29 +221,6 @@ def test_a_private_chase_item_is_filtered_whether_it_arrives_as_a_dict_or_a_chas
 # --------------------------------------------------------------------------
 
 
-def test_notes_gap_from_value_reads_a_bare_string_as_normal_sensitivity():
-    """`ledger.notes_gaps()` still hands back a list[str]; this is the
-    backward-compatible half of #61 - no existing caller has to change."""
-    gap = NotesGap.from_value("Pod Steering")
-    assert gap.title == "Pod Steering"
-    assert gap.sensitivity == "normal"
-
-
-def test_notes_gap_from_value_reads_a_tagged_dict():
-    gap = NotesGap.from_value({"title": "exit interview follow-up", "sensitivity": "private"})
-    assert gap.title == "exit interview follow-up"
-    assert gap.sensitivity == "private"
-
-
-def test_a_private_notes_gap_string_mix_still_renders_the_normal_one(folder, withholding):
-    folder.update_state(
-        notes_gaps=["Pod Steering", {"title": "comp review", "sensitivity": "private"}]
-    )
-    written = folder.read_state()
-    assert "Pod Steering" in written
-    assert "comp review" not in written
-
-
 # --------------------------------------------------------------------------
 # what review found after the first pass at #63
 # --------------------------------------------------------------------------
@@ -284,20 +261,6 @@ def test_reading_a_chase_item_out_of_a_hand_written_row_never_raises():
 
     assert len(items) == 1, "the hand-written row was not read at all"
     assert all(not item.has_owner_or_ask for item in items if not item.get("owner"))
-
-
-def test_a_notes_gap_from_a_calendar_shaped_record_is_named_not_blank(tmp_path):
-    """A mapping keyed `summary` rather than `title` produced `title=""` and
-    rendered a bare `- ` bullet - the same shapeless-item failure the chase
-    path in this very branch gave a named warning line."""
-    folder = StateFolder.create(tmp_path / "DayDAG")
-    folder.update_state(notes_gaps=[{"summary": "Pod Steering", "sensitivity": "normal"}])
-
-    body = folder.read_state()
-
-    assert "\n- \n" not in body and not body.rstrip().endswith("- "), (
-        f"a blank bullet reached State.md:\n{body}"
-    )
 
 
 def test_the_logs_sensitivity_column_outranks_a_payload_that_claims_otherwise():
@@ -458,47 +421,6 @@ def test_classify_catches_inflections_and_the_escaped_ampersand():
         "exit interview notes",
     ):
         assert classify_sensitivity(text) == "private", text
-
-
-def test_a_sensitive_meeting_title_never_reaches_state_md_as_a_notes_gap_when_rule_7_is_on(
-    tmp_path, withholding
-):
-    """Meeting rows are not a vault-bound kind - their titles reach the file
-    through `notes_gaps` - so the runner classifies each title on the way out.
-    Under the switch since #180; by default the title is filed like any other."""
-    from datetime import UTC, datetime, timedelta
-
-    from daydag import run
-    from daydag.ledger import Ledger
-    from daydag.state import EventLog, StateFolder
-
-    now = datetime(2026, 9, 9, 6, 40, tzinfo=UTC)
-    ledger = Ledger()
-    ledger.seed_day(
-        [
-            {
-                "id": "m1",
-                "summary": "Exit interview - contractor",
-                "start": now - timedelta(days=1, hours=2),
-                "end": now - timedelta(days=1, hours=1),
-                "attendees": ["a@x.com", "b@x.com"],
-            },
-            {
-                "id": "m2",
-                "summary": "Pod steering",
-                "start": now - timedelta(days=1, hours=4),
-                "end": now - timedelta(days=1, hours=3),
-                "attendees": ["a@x.com", "b@x.com"],
-            },
-        ]
-    )
-    folder = StateFolder.create(tmp_path / "vault" / "DayDAG")
-
-    run._project(folder, EventLog.open(tmp_path / "events.db"), ledger, now)
-
-    text = folder.state_path.read_text()
-    assert "Pod steering" in text
-    assert "Exit interview" not in text
 
 
 # -- a record stored whole ----------------------------------------------------

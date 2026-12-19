@@ -52,10 +52,6 @@ COVERED (behavioural - real code, real assertions)
     - untrusted Slack text is parsed for ticket keys only, never echoed or acted on
     - the vault write path joins only literal names onto the folder root, and
       a `State.md` that is a symlink out of the vault is never written through
-    - `notes_gaps` carries the same sensitivity channel `chase` does, via
-      `NotesGap`, so a meeting whose own title is sensitive is withheld the
-      same way a private chase item is when the rule-7 switch is on
-      (was GAP 3, #61)
     - every Atlassian tool an unattended run's allowlist names (`scripts/*.sh`)
       is a read - the request half of "read the board, never drive it", read
       off the shipped wrappers rather than driven
@@ -105,8 +101,9 @@ GAPS - not covered here, and not pretended to be
        a message and retired 2026-12-18 (tag `pre-value-pass-2026-12-18`),
        taking its guardrails with it.
 
-    GAP 3 (`notes_gaps` had no sensitivity channel) moved to COVERED above,
-    #61. GAP 1 and GAP 2 went the same way earlier - the unsourced `Item`
+    GAP 3 (`notes_gaps` had no sensitivity channel) was closed by #61, and
+    the notes-gaps projection itself retired on 2026-12-18. GAP 1 and GAP 2
+    went the same way earlier - the unsourced `Item`
     (#69, see "Was GAP 1" below) and the undated stale mirror (#60, "was
     GAP 2") - so the numbers are retired in order rather than reused.
 
@@ -131,7 +128,7 @@ from daydag.call_notes import CHASED
 from daydag.config import Identities
 from daydag.manifests import PRIVATE_SURFACES, Registry, RegistryError
 from daydag.pulse import Item, Mirror, Pulse
-from daydag.state import EventLog, NotesGap, StateFolder
+from daydag.state import EventLog, StateFolder
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -436,7 +433,6 @@ def test_a_loop_rewrites_no_vault_file_but_state_md_and_only_with_its_old_text_k
 
     folder.update_state(
         chase=[{"owner": "vp-data", "ask": "compute consolidation"}],
-        notes_gaps=["1:1 with no notes"],
     )
 
     assert folder.state_path in truncated, (
@@ -725,30 +721,26 @@ def test_a_private_item_reaches_state_md_like_a_normal_one_and_no_other_vault_fi
 
     The principal, 2026-09-25, after discussing the tradeoff: "i think we
     should treat sensitive items the same" / "i think wire everything
-    consistently for now, we can change later". So a private chase item or
-    notes gap is written to `State.md` exactly as a normal one is. What still
+    consistently for now, we can change later". So a private chase item is
+    written to `State.md` exactly as a normal one is. What still
     holds: it lands in `State.md` and in no other vault file, and the event
     log keeps its private mark, so the rule can be switched back
     (`state.WITHHOLD_PRIVATE`, pinned below) with nothing to re-derive.
 
-    Both lists `update_state` takes. It took a third, `watch`, until
-    2026-11-21 (no caller passed it); the private item on the second list
-    here is a notes gap now.
+    `update_state` takes one list now. It took `watch` until 2026-11-21 and
+    `notes_gaps` until 2026-12-18; no caller passed either.
     """
     marker = "growth-area-carry-forward"
     log = EventLog.open(":memory:")
     log.record(CHASED, owner="sam", ask=marker, key="k", sensitivity="private")
     log.record(CHASED, sensitivity="normal", key="DATA-812", ask="compute consolidation", day=0)
 
-    folder.update_state(
-        chase=log.chase_items(),
-        notes_gaps=[{"title": f"{marker} review", "sensitivity": "private"}, "Pod Steering"],
-    )
+    folder.update_state(chase=log.chase_items())
 
     assert _files_holding(folder, marker) == [Path("State.md")]
     written = folder.read_state()
-    assert f"{marker} review" in written
-    assert "compute consolidation" in written and "Pod Steering" in written
+    assert marker in written
+    assert "compute consolidation" in written
     assert [i.sensitivity for i in log.chase_items() if i.ask == marker] == ["private"]
 
 
@@ -756,22 +748,18 @@ def test_a_private_item_reaches_state_md_like_a_normal_one_and_no_other_vault_fi
 def test_switching_rule_7_back_withholds_private_items_from_every_vault_file(
     folder: StateFolder, withholding
 ):
-    """BEHAVIOURAL. The pre-#180 guarantee, under its one switch: chase and
-    notes_gaps alike, and in every file of the folder - a private item in
-    Watchlist or a Proposal would have leaked just as completely."""
+    """BEHAVIOURAL. The pre-#180 guarantee, under its one switch, in every
+    file of the folder - a private item in Watchlist or a Proposal would have
+    leaked just as completely."""
     marker = "growth-area-carry-forward"
     log = EventLog.open(":memory:")
     log.record(CHASED, owner="sam", ask=marker, key="k", sensitivity="private")
     log.record(CHASED, sensitivity="normal", key="DATA-812", ask="compute consolidation", day=0)
 
-    folder.update_state(
-        chase=log.chase_items(),
-        notes_gaps=[{"title": marker, "sensitivity": "private"}, "Pod Steering"],
-    )
+    folder.update_state(chase=log.chase_items())
 
     assert not _files_holding(folder, marker), "private content reached the vault"
     assert "compute consolidation" in folder.read_state(), "the filter ate the normal items too"
-    assert "Pod Steering" in folder.read_state()
 
 
 @pytest.mark.guardrail
@@ -796,55 +784,6 @@ def test_the_rule_7_switch_is_read_in_exactly_one_place():
                     askers.add(path.name)
     assert sorted(set(readers)) == ["state.py:withholds_private"], readers
     assert {"state.py", "call_notes.py"} <= askers, askers
-
-
-@pytest.mark.guardrail
-def test_a_sensitive_meeting_title_is_filed_as_a_notes_gap_like_any_other(folder: StateFolder):
-    """BEHAVIOURAL. GUARDRAIL CHANGED by #180 (see above). Was
-    `test_a_sensitive_meeting_title_never_reaches_the_vault_as_a_notes_gap`.
-
-    `NotesGap` still carries the title's sensitivity (#61, was GAP 3), so the
-    switch can withhold it again; by default the title is written."""
-    marker = "exit interview follow-up"
-    folder.update_state(notes_gaps=[{"title": marker, "sensitivity": "private"}, "Pod Steering"])
-
-    assert _files_holding(folder, marker) == [Path("State.md")]
-    assert "Pod Steering" in folder.read_state()
-
-
-@pytest.mark.guardrail
-def test_a_sensitive_notes_gap_is_withheld_whichever_shape_it_arrives_in(
-    folder: StateFolder, withholding
-):
-    """The mark must survive coercion, given the module's OWN type rather than
-    a dict - under the rule-7 switch since #180, because that is the only
-    time the mark decides anything.
-
-    `NotesGap.from_value` took a Mapping or "anything else". A `NotesGap` is
-    not a Mapping - it carries a `get()` but does not subclass one - so it fell
-    to the else branch, which did `cls(title=str(value))`: the dataclass repr
-    became the title and `sensitivity` reset to "normal". Handing the module
-    its own type therefore laundered a private gap into a visible one, repr and
-    all.
-
-    The sibling `chase` path was safe only because `ChaseItem` DOES subclass
-    `Mapping`. One guard, holding on one of two paths - which is the defect
-    class this whole branch exists to close, reproduced inside the closing.
-    """
-    marker = "exit interview follow-up"
-    folder.update_state(notes_gaps=[NotesGap(title=marker, sensitivity="private")])
-
-    leaked = _files_holding(folder, marker)
-    assert not leaked, f"a private NotesGap reached the vault: {leaked}"
-
-
-def test_coercing_a_notes_gap_twice_changes_nothing(folder: StateFolder):
-    """`from_value` has to be idempotent, because `update_state` calls it on
-    whatever it is handed - including something already coerced upstream."""
-    once = NotesGap.from_value({"title": "Pod Steering", "sensitivity": "private"})
-    twice = NotesGap.from_value(once)
-
-    assert twice == once
 
 
 @pytest.mark.guardrail

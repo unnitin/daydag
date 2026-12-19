@@ -60,7 +60,7 @@ Other frequent names: ML-Lead (lead ML, first-party models), Stakeholder-1, Eng-
 
 **Obsidian vault (direct filesystem access in Claude Code — no MCP needed):**
 `${VAULT_ROOT}/`
-- `DayDAG/` — **everything the agent writes into the vault lives here**, nowhere else: `State.md` (chase list, watch items, snoozes, notes-gaps), `Decisions.md` (pending decisions, answered in place), `Watchlist.md` (repos · Jira projects · channels), `Proposals/` (diffs awaiting a yes), `Archive/` (pre-cutover snapshots). See ARCHITECTURE.md.
+- `DayDAG/` — **everything the agent writes into the vault lives here**, nowhere else: `State.md` (chase list, watch items, snoozes), `Decisions.md` (pending decisions, answered in place), `Watchlist.md` (repos · Jira projects · channels), `Proposals/` (diffs awaiting a yes), `Archive/` (pre-cutover snapshots). See ARCHITECTURE.md.
 - `Weekly Notes/MMDD-MMDD.md` — plan of record, Mon–Fri ranges (NOT Sun–Sat). Latest as of Sep 3: `0817-0821.md` — there is a gap; do not assume a current-week note exists. Find the latest by sorting filenames.
 - `Fact Base/Workstreams.md` — evergreen store, ONE living file. Block schema: `Status (Active/Watching/Blocked/Parked/Done) · Owner · Last moved · Open decision · Sources`. Written by `weekly-planning` today; **custody transfers to DayDAG and the file moves to `DayDAG/Workstreams.md`** at the cut — grep this path before assuming it.
 - `Meeting Prep/MMDD-MMDD.md` — per-meeting talking points (plain date name, no suffix).

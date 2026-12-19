@@ -48,7 +48,7 @@ never a stall. The scheduled morning already ran it before Claude started
 (`scripts/morning.sh`), so skip it there.
 
 1. **Re-read state.** `${VAULT_ROOT}/DayDAG/State.md` (chase list, watch items,
-   snoozes, open notes-gaps), `Decisions.md` (anything Nitin answered in place since
+   snoozes, owed by you), `Decisions.md` (anything Nitin answered in place since
    the last run - a hand edit is an event and it **wins** over derived state), and
    `Watchlist.md` (repos, Jira projects, channels). His edits are the input, not
    noise to reconcile away.

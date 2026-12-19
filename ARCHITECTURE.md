@@ -146,7 +146,7 @@ The vault side and the event log are not redundant — they carry opposite requi
 
 | | the `DayDAG/` folder | local event log |
 |---|---|---|
-| holds | chase list, watch items, snoozes, open notes-gaps, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
+| holds | chase list, watch items, snoozes, pending decisions, watch config | every transition, observation, run; meeting ledger; repo cursors; §8 metrics |
 | shape | markdown, hand-editable, small | SQLite, append-mostly, unbounded |
 | why | Nitin corrects it directly; it is the reason this isn't a black box | markdown cannot answer a question over history - what was already filed, which run came last - and five scheduled loops writing one file with no locking is a lost update |
 | location | the vault | **outside the vault** — `~/.local/state/`, next to the git mirrors; iCloud syncs whole files and a WAL touched from two devices corrupts |
@@ -161,7 +161,7 @@ Everything DayDAG writes into the vault lives under one top-level folder, not sc
 Create Music Group/
   DayDAG/
     README.md          # what this folder is, what writes each file — read this first
-    State.md           # chase list · watch items · snoozes · open notes-gaps  (agent-written, hand-correctable)
+    State.md           # chase list · watch items · snoozes  (agent-written, hand-correctable)
     Decisions.md       # pending decisions; Nitin answers in place              (both write it)
     Watchlist.md       # repos · Jira projects · channels · prep rules           (config; Nitin's, agent proposes)
     Style.md           # what feedback taught, one rule per row with scope and lifetime (Nitin's; agent appends `inferred` rows)

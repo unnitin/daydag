@@ -1162,34 +1162,6 @@ def test_a_meeting_with_a_start_but_no_end_can_still_sit_inside_another():
     assert len(overlap_clusters([hold, tentative])) == 1
 
 
-def test_chase_with_write_state_does_not_wipe_the_notes_gaps_a_morning_wrote(identities, tmp_path):
-    """The ledger gate handed chase an EMPTY ledger, and `_project` still ran,
-    writing `notes_gaps=[]` over the section the morning had just recorded."""
-    log = tmp_path / "events.db"
-    yesterday = _meeting("Pod Steering", "a@x.com", "b@x.com", day="2026-09-06", at="09:00")
-    run.render(
-        "morning",
-        now=MONDAY_PT,
-        identities=identities,
-        payloads=_payloads(calendar=[yesterday]),
-        log=log,
-        write_state=True,
-    )
-    (state,) = [p for p in (tmp_path / "vault").rglob("State.md")]
-    assert "Pod Steering" in state.read_text(), "the morning did not record the gap"
-
-    run.render(
-        "chase",
-        now=MONDAY_PT,
-        identities=identities,
-        payloads=_payloads(),
-        log=log,
-        write_state=True,
-    )
-
-    assert "Pod Steering" in state.read_text(), "chase --write-state erased the notes gaps"
-
-
 def test_ingest_lines_are_bulleted_like_every_other_section(identities):
     text = run.render(
         "ingest",

@@ -2,7 +2,7 @@
 
 USING IT
     folder = StateFolder.create(root)       # DayDAG/, idempotent
-    folder.update_state(chase=..., notes_gaps=...)  # APPENDS
+    folder.update_state(chase=...)          # APPENDS
 
     log = EventLog.open(path)               # SQLite, OUTSIDE the vault
     log.record("call_note_item", sensitivity=classify_sensitivity(title, body, step),
@@ -20,19 +20,18 @@ CONTRACTS
        True and `_visible` withholds private items from the vault while
        `call_notes` quotes them minimally in the DM - the rule before #180 -
        with nothing to re-derive, because the mark was never dropped.
-    2. `update_state` runs `chase` AND `notes_gaps` through one `_visible`
-       gate before anything is rendered - one filter, so the switch in (1)
-       cannot be wired to one list and forgotten on the other. It was once
-       wired to `chase` and not to its twin `watch`, and a private
-       carry-forward reached a synced file (#63's sibling); `notes_gaps` had
-       no sensitivity field to filter on at all until `NotesGap` gave it one
-       (#61). (`watch` is no longer a list this writes: no caller passed it,
-       and the `Watch items` section is written by hand.)
+    2. `update_state` runs `chase` through the `_visible` gate before
+       anything is rendered. It once took a twin list, `watch`, that the gate
+       was not wired to, and a private carry-forward reached a synced file
+       (#63's sibling). `watch` and `notes_gaps` are no longer lists this
+       writes: no caller passed `watch`, and the notes-gaps projection never
+       ran and retired on 2026-12-18. Any list added here goes through
+       `_visible` too.
     3. One shape per list, held on BOTH sides of the log/vault seam. A chase
        entry is a `ChaseItem` - `EventLog.chase_items()` returns one and
        `update_state` coerces whatever it is handed before rendering, so the two
-       cannot drift apart the way they had (#63). A notes gap is a `NotesGap`.
-       Both coercions are idempotent and accept their own type first.
+       cannot drift apart the way they had (#63). The coercion is idempotent
+       and accepts its own type first.
     4. `State.md` is the RECORD, and `update_state` APPENDS to it. It is
        parsed, added to, and re-rendered; every line the run did not derive
        comes back byte-for-byte. A derived item already in the file - under
@@ -57,9 +56,7 @@ CONTRACTS
        find every record already marked.
        `classify_sensitivity` is the answer to pass: private for anything
        from a DM, or carrying personnel / comp / M&A vocabulary - house rule
-       7's three categories. Meeting titles reach the vault through
-       `notes_gaps`, not through a recorded kind, so the runner classifies
-       each title at projection time instead.
+       7's three categories.
 
 WHY IT EXISTS
     The folder is markdown a human corrects by hand, and that is the reason
@@ -100,7 +97,7 @@ from daydag.voice import WARN
 #: we can change later".
 #:
 #: True: the rule before #180, both halves. `_visible` withholds private
-#: items from `chase` and `notes_gaps`, and `call_notes` goes back
+#: chase items from `State.md`, and `call_notes` goes back
 #: to minimal quoting in the DM (a private line withheld, a step from a
 #: private note shown by title, a private sentence never the attendance
 #: quote). Every record still carries its mark (`classify_sensitivity`,
@@ -421,59 +418,6 @@ def _as_chase_item(raw: ChaseItem | Mapping[str, Any]) -> ChaseItem:
     return raw if isinstance(raw, ChaseItem) else ChaseItem.from_payload(raw)
 
 
-@dataclass(frozen=True)
-class NotesGap:
-    """One meeting with no note found - `notes_gaps`' shape (#61).
-
-    CONTRACTS
-        1. `title` is what `update_state` prints. A meeting's own title can be
-           the sensitive fact - a comp conversation, an exit interview - so it
-           carries `sensitivity` exactly like a `chase` item already does.
-        2. `from_value` also accepts a bare string, read as
-           ``sensitivity="normal"`` - `ledger.notes_gaps()` still returns
-           ``list[str]``, and no existing caller has to change to keep
-           working.
-
-    WHY IT EXISTS
-        Issue #61 / the guardrail file's GAP 3: `notes_gaps` was a list of
-        bare strings with no sensitivity tag to read, so a meeting whose own
-        title was sensitive had no way to be withheld - its caller had to
-        pre-filter, which is exactly the failure direction `chase` is
-        filtered inside `update_state` to avoid: "the boundary has to hold
-        even when a caller forgets."
-    """
-
-    title: str
-    sensitivity: str = "normal"
-
-    @classmethod
-    def from_value(cls, value: str | Mapping[str, Any] | NotesGap) -> NotesGap:
-        """A `NotesGap` from one of its own, a bare string, or a dict.
-
-        The already-a-`NotesGap` case is FIRST and is not a convenience. This
-        class carries a `get()` but does not subclass `Mapping`, so without it
-        an instance fell through to the bare-string branch and became
-        `cls(title=str(value))` - the dataclass repr as the title, and
-        `sensitivity` reset to "normal". Handing the module its own type
-        laundered a private gap into a visible one.
-
-        `ChaseItem` never had the bug because it DOES subclass `Mapping`, which
-        is the whole lesson: one coercion, two shapes, and the guard held on
-        only one of them.
-        """
-        if isinstance(value, cls):
-            return value
-        if isinstance(value, Mapping):
-            return cls(
-                title=str(value.get("title", "")),
-                sensitivity=str(value.get("sensitivity", "normal")),
-            )
-        return cls(title=str(value))
-
-    def get(self, key: str, default: Any = None) -> Any:
-        return getattr(self, key, default)
-
-
 def _is_private(item: Any) -> bool:
     """Whether ``item`` is tagged ``sensitivity: private``.
 
@@ -489,13 +433,11 @@ def _visible(items: Iterable[Any]) -> list[Any]:
     """Every item in ``items`` the vault may show: all of them while
     `withholds_private()` is False, the non-private ones when it is True.
 
-    `update_state`'s one gate for `chase` and `notes_gaps` alike - the filter
-    that a private carry-forward once slipped past because `watch`, a list
-    the writer took then, had no version of it while `chase` already did
-    (and, before #61, `notes_gaps` had no `sensitivity` field to check at
-    all). One function, applied the same way to every list, is what makes
-    "forgotten on one of them" a contradiction rather than a recurring
-    incident.
+    `update_state`'s one gate - the filter that a private carry-forward once
+    slipped past because `watch`, a list the writer took then, had no version
+    of it while `chase` already did. One function, applied the same way to
+    every list, is what makes "forgotten on one of them" a contradiction
+    rather than a recurring incident.
     """
     if not withholds_private():
         return list(items)
@@ -601,16 +543,6 @@ class Block:
         """
         flat = _flatten(self.head)
         return any(n and _found(_flatten(n), flat) for n in needles)
-
-    def equals(self, text: str) -> bool:
-        """Whether the bullet IS ``text``, rather than containing it.
-
-        For a list whose entries are short proper nouns - a notes gap titled
-        `1:1` or `Standup`. A substring test there is dropped by any line
-        anywhere in the file that happens to contain the word, and the gap is
-        then silently never reported.
-        """
-        return _flatten(self.head).strip(" -·") == _flatten(text).strip(" -·")
 
 
 @dataclass(frozen=True)
@@ -741,22 +673,6 @@ class StateDoc:
         re-filing either is the same wrong answer.
         """
         return any(block.matches(*needles) for section in self.sections for block in section.blocks)
-
-    def is_line(self, text: str, *, section: str) -> bool:
-        """Whether a bullet in ``section`` IS ``text``, not merely contains it.
-
-        Two narrowings from `contains`, and both matter for the short-phrase
-        lists:
-
-        * whole line, because `contains("1:1")` is true of almost any file -
-          "prep for the 1:1 with the CFO" is not a duplicate of the gap `1:1`;
-        * one section, because `contains` searches all of them by design
-          (contract 3) and a watch item he wrote as `1:1` is not the same
-          fact as a notes gap named `1:1`. Cross-section suppression there
-          would drop the gap.
-        """
-        found = self.section(section)
-        return any(block.equals(text) for block in found.blocks) if found else False
 
     def append(self, name: str, lines: list[str]) -> None:
         """Add ``lines`` as a new block at the end of the section ``name``.
@@ -906,7 +822,6 @@ class StateFolder:
     def update_state(
         self,
         chase: Iterable[ChaseItem | Mapping[str, Any]] = (),
-        notes_gaps: Iterable[str | Mapping[str, Any]] = (),
     ) -> int:
         """Append anything derived that is not already in ``State.md``; return
         how many items were appended (0 for a no-op run).
@@ -916,16 +831,14 @@ class StateFolder:
         `eod` run that derived nothing rendered exactly that over four
         hand-written chase items and six run-log lines.
 
-        ``chase`` and ``notes_gaps`` both pass through ``_visible`` first -
-        one filter, applied the same way to each, so the `WITHHOLD_PRIVATE`
-        switch cannot be wired to one of them and forgotten on the other.
-        Appending rather than replacing must not route around the gate a
-        private carry-forward once slipped past. `Watch items` is read by the
+        ``chase`` passes through ``_visible`` first, so the `WITHHOLD_PRIVATE`
+        switch holds here as it does in the DM. Appending rather than replacing
+        must not route around the gate a private carry-forward once slipped
+        past. `Watch items` is read by the
         brief and written by hand; this adds nothing to it.
 
-        ``chase`` is coerced to :class:`ChaseItem` and ``notes_gaps`` to
-        :class:`NotesGap` whether a caller passes one already or a bare dict
-        (#63, #61). An item with neither ``owner`` nor ``ask`` degrades to a
+        ``chase`` is coerced to :class:`ChaseItem` whether a caller passes one
+        already or a bare dict (#63). An item with neither ``owner`` nor ``ask`` degrades to a
         named warning line rather than the ``- ?`` it used to render silently.
 
         The read and the write go through `vault`: an evicted iCloud file is
@@ -966,15 +879,6 @@ class StateFolder:
                 continue
             doc.append("Chase list", lines)
             appended += 1
-        for gap in _visible(NotesGap.from_value(raw) for raw in notes_gaps):
-            # `is_line` and not `contains`: a meeting title is routinely `1:1`
-            # or `Standup`, and a substring test is satisfied by any line
-            # anywhere in the file - the run log, a sub-bullet, a struck row -
-            # which drops the gap silently.
-            if not gap.title or doc.is_line(gap.title, section="Notes gaps"):
-                continue
-            doc.append("Notes gaps", [f"- {gap.title}", ""])
-            appended += 1
 
         after = doc.render()
         if after == before:
@@ -998,8 +902,7 @@ class StateFolder:
 
 #: Kinds `chase_items` projects into `State.md`. Recording one without an
 #: explicit, well-formed sensitivity is refused - see contract 7. Meeting
-#: rows are not here: their titles reach `State.md` through the ledger's
-#: `notes_gaps`, and `run._project` classifies each one on the way out.
+#: rows never reach `State.md`.
 #: `call_note_item` is `call_notes.CHASED` - an actionable item from a
 #: meeting note (#180). `loop_opened` and `carry_forward` were here until
 #: 2026-11-21; no code recorded a row of either.
