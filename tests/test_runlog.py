@@ -48,8 +48,7 @@ from daydag.runlog import (
     RunLog,
     RunRow,
 )
-from daydag.state import EventLog, StateFolder
-from voice_check import voice_violations
+from daydag.state import EventLog
 
 PT = timezone(timedelta(hours=-7))
 SIX_FORTY = datetime(2026, 9, 8, 6, 40, tzinfo=PT)
@@ -210,19 +209,6 @@ def test_a_skipped_source_is_named_with_its_reason(runlog):
     assert named["jira"].detail, "a reason without a detail is half a diagnosis"
 
 
-def test_the_line_names_every_skipped_source_and_its_reason(runlog):
-    """The one line a human reads. Nothing may be summarised out of it."""
-    row = runlog.record(
-        "morning brief",
-        _rows(jira=UNAUTHORIZED, calendar=OVERFLOWED),
-    )
-    line = row.line()
-
-    assert row.at in line and "morning brief" in line
-    for name, reason in (("jira", AUTH), ("calendar", OVERFLOW)):
-        assert f"{name} ({reason})" in line, f"{name} is not named with its reason in {line!r}"
-
-
 def test_no_source_is_dropped_between_the_rows_and_the_run_row(runlog):
     """Every check that ran is accounted for under exactly one heading.
 
@@ -306,7 +292,6 @@ def test_any_malformed_input_still_leaves_a_run_row_behind(runlog, log, bad_rows
     row = RunRow.from_payload(payload)
     assert row.outcome == FAILED
     assert "mirror fetch died" in row.failure
-    assert row.line(), "the row must render rather than raise from a bad name"
 
 
 def test_a_deliberately_unconnected_source_is_not_reported_as_a_failure(runlog):
@@ -316,20 +301,13 @@ def test_a_deliberately_unconnected_source_is_not_reported_as_a_failure(runlog):
 
     assert "granola" in row.not_connected
     assert "granola" not in [skip.name for skip in row.skipped]
-    assert "granola" not in row.line()
     assert row.outcome == OK, "a source nobody connected is not a degraded run"
 
 
 def test_a_run_with_a_skip_is_degraded_not_ok(runlog):
     row = runlog.record("morning brief", _rows(gmail=UNAUTHORIZED))
     assert row.outcome == DEGRADED
-    assert row.completed, "degrading is guardrail 6 working, not the run failing"
-
-
-def test_a_run_that_reached_nothing_says_so_rather_than_looking_clean(runlog):
-    """`reached: none` is visibly wrong. An empty field reads as a tidy run."""
-    row = runlog.record("morning brief", [])
-    assert "reached: none" in row.line()
+    assert row.outcome in (OK, DEGRADED), "degrading is guardrail 6 working, not the run failing"
 
 
 def test_a_run_that_observed_no_source_is_not_a_successful_run(runlog):
@@ -342,8 +320,7 @@ def test_a_run_that_observed_no_source_is_not_a_successful_run(runlog):
     row = runlog.record("morning brief", [])
 
     assert row.outcome == UNCHECKED
-    assert not row.completed
-    assert runlog.last_completed_run("morning brief") is None
+    assert row.outcome not in (OK, DEGRADED)
 
 
 def test_a_run_of_nothing_but_unconnected_sources_is_not_a_successful_run(runlog):
@@ -367,7 +344,7 @@ def test_a_run_of_nothing_but_unconnected_sources_is_not_a_successful_run(runlog
     )
 
     assert row.not_connected == ("granola",)
-    assert row.outcome == UNCHECKED and not row.completed
+    assert row.outcome == UNCHECKED
 
 
 # --------------------------------------------------------------------------
@@ -385,9 +362,8 @@ def test_a_run_that_fails_partway_still_writes_its_row(runlog, log):
     (payload,) = log.recorded(RUN)
     row = RunRow.from_payload(payload)
     assert row.outcome == FAILED
-    assert not row.completed
+    assert row.outcome not in (OK, DEGRADED)
     assert "mirror fetch died" in row.failure
-    assert "mirror fetch died" in row.line()
 
 
 def test_the_partial_row_keeps_what_was_reached_before_the_failure(runlog):
@@ -397,7 +373,7 @@ def test_the_partial_row_keeps_what_was_reached_before_the_failure(runlog):
             run.observe(_rows(jira=UNAUTHORIZED))
             raise RuntimeError("mirror fetch died")
 
-    row = runlog.last_run()
+    row = runlog.rows()[-1]
     assert "calendar" in row.reached
     assert [skip.name for skip in row.skipped] == ["jira"]
 
@@ -408,7 +384,7 @@ def test_the_failure_propagates_after_it_is_recorded(runlog):
         with runlog.run("morning brief"):
             raise ZeroDivisionError("division by zero")
 
-    assert runlog.last_run().outcome == FAILED
+    assert runlog.rows()[-1].outcome == FAILED
 
 
 def test_a_run_that_dies_before_probing_anything_still_leaves_a_row(runlog, log):
@@ -419,7 +395,6 @@ def test_a_run_that_dies_before_probing_anything_still_leaves_a_row(runlog, log)
 
     row = RunRow.from_payload(log.recorded(RUN)[0])
     assert row.reached == () and row.skipped == ()
-    assert "reached: none" in row.line()
 
 
 def test_a_clean_run_through_the_context_manager_writes_one_ok_row(runlog, log):
@@ -435,42 +410,32 @@ def test_a_stack_trace_is_trimmed_to_something_a_line_can_carry(runlog):
         with runlog.run("morning brief"):
             raise RuntimeError("boom " * 200)
 
-    assert len(runlog.last_run().failure) <= 200, "a run log row is a line, not a traceback"
+    assert len(runlog.rows()[-1].failure) <= 200, "a run log row is a line, not a traceback"
 
 
 def test_a_loop_name_is_bounded_like_every_other_word_on_the_line(runlog):
-    """`RunRow.line` claims its parts are "all of them the agent's own words".
+    """`loop` comes straight from `record`/`run`, and nothing trimmed it.
 
-    They are caller-supplied, not the agent's: `loop` comes straight from
-    `record`/`run`, and nothing trimmed it. `RunRow.unreadable` trims the same
-    field on the degraded-read path, so this was one path capped and its twin
-    not - and the uncapped one is the live write.
-
-    The newline matters more than the length: `projection_line` is offered to
-    `State.md`, and a name carrying one breaks the file's structure rather
-    than merely making a long line.
+    `RunRow.unreadable` trims the same field on the degraded-read path, so this
+    was one path capped and its twin not - and the uncapped one is the live
+    write. The newline matters more than the length: a report that lists the
+    loops breaks on one.
     """
     runlog.record("morning\nbrief " + "X" * 2000, [])
 
-    row = runlog.last_run()
+    row = runlog.rows()[-1]
     assert len(row.loop) <= runlog_module.FAILURE_LIMIT
     assert "\n" not in row.loop
-    assert "\n" not in runlog.projection_line(row.loop)
 
 
 def test_a_check_name_is_bounded_too(runlog):
-    """Same claim, same gap: a skip's name renders raw into the projection.
-
-    `Skip.line` already holds `reason` to the closed vocabulary because a
-    connector's own sentence must not reach the vault. The name beside it had
-    no such guard.
-    """
+    """Same gap as the loop name: a skip's name is caller-supplied text."""
     runlog.record(
         "morning brief",
         [{"name": "jira\n" + "Y" * 2000, "source": "jira", "status": "skipped", "reason": "auth"}],
     )
 
-    skip = runlog.last_run().skipped[0]
+    skip = runlog.rows()[-1].skipped[0]
     assert len(skip.name) <= runlog_module.FAILURE_LIMIT
     assert "\n" not in skip.name
 
@@ -481,39 +446,15 @@ def test_a_later_observation_of_the_same_source_replaces_the_earlier_one(runlog)
         run.observe(_rows(slack=UNAUTHORIZED))
         run.observe(_rows())
 
-    row = runlog.last_run()
+    row = runlog.rows()[-1]
     assert row.skipped == ()
     assert "slack" in row.reached
     assert row.reached.count("slack") == 1
 
 
 # --------------------------------------------------------------------------
-# 4. the log is the record; the vault gets a projection at most
+# 4. the log is the record; nothing here reaches the vault
 # --------------------------------------------------------------------------
-
-
-@pytest.mark.guardrail
-def test_no_run_row_reaches_the_vault(tmp_path, runlog, log):
-    """ARCHITECTURE splits the stores for this. The row lives outside the vault.
-
-    Marked as a guardrail because the failure is silent and permanent: a
-    connector's error text lands in a plaintext file synced to every device
-    Nitin owns, and nothing about the vault ever says it got there.
-    """
-    runlog.record("morning brief", _rows(jira=UNAUTHORIZED))
-    folder = StateFolder.create(tmp_path / "DayDAG")
-    folder.update_state(chase=log.chase_items(), notes_gaps=[])
-
-    body = "".join(
-        path.read_text(encoding="utf-8") for path in folder.root.rglob("*.md") if path.is_file()
-    )
-    for leaked in ("morning brief", "401 unauthorized", AUTH, "reached:"):
-        assert leaked not in body, f"{leaked!r} reached a synced markdown file"
-
-    # And the one line that IS offered to the vault carries no connector wording,
-    # because the module docstring invites its owner to put it there.
-    for line in runlog.projection_lines():
-        assert "401 unauthorized" not in line
 
 
 def test_a_run_row_is_not_a_chase_item(runlog, log):
@@ -544,91 +485,6 @@ def test_a_damaged_run_row_cannot_blank_the_chase_list(runlog, log):
     assert runlog.rows()[0].outcome == UNREADABLE
 
 
-def test_the_projection_names_both_the_last_run_and_the_last_that_finished(runlog):
-    """What State.md may carry: one line, derived, and rebuilt from the log.
-
-    The pair is the finding. "last run failed" alone does not say whether this
-    is a blip or whether nothing has worked since tuesday.
-    """
-    good = runlog.record("morning brief", _rows())
-    with pytest.raises(RuntimeError):
-        with runlog.run("morning brief"):
-            raise RuntimeError("mirror fetch died")
-
-    assert runlog.last_run().outcome == FAILED
-    assert runlog.last_completed_run() == good
-
-    line = runlog.projection_line("morning brief")
-    assert "failed" in line, "the projection must not hide that the run failed"
-    assert f"last completed: {good.at}" in line
-
-
-def test_the_projection_of_a_healthy_loop_does_not_nag_about_history(runlog):
-    """A run that finished needs no second timestamp beside it."""
-    runlog.record("morning brief", _rows())
-    assert "last completed" not in runlog.projection_line("morning brief")
-
-
-def test_the_projection_says_never_when_nothing_has_ever_finished(runlog):
-    with pytest.raises(RuntimeError):
-        with runlog.run("morning brief"):
-            raise RuntimeError("config missing")
-    assert "last completed: never" in runlog.projection_line("morning brief")
-
-
-def test_the_projection_admits_when_a_loop_has_never_run(runlog):
-    """An empty log must not render as a healthy one."""
-    assert runlog.last_run() is None
-    assert "no run recorded" in runlog.projection_line("morning brief")
-
-
-def test_a_healthy_loop_cannot_render_a_clean_line_for_a_dead_one(runlog):
-    """The one that mattered: five loops share this log.
-
-    The noon chaser running fine at 12:05 must not produce the line that
-    `State.md` carries while the morning brief has been failing all week. There
-    is no unscoped projection to reach for by accident, and every loop gets its
-    own line.
-    """
-    with pytest.raises(RuntimeError):
-        with runlog.run("morning brief"):
-            raise RuntimeError("calendar auth expired")
-    runlog.record("noon chaser", _rows())
-
-    assert runlog.last_run().loop == "noon chaser", "the fixture must be meaningful"
-    with pytest.raises(TypeError):
-        runlog.projection_line()  # no unscoped form exists
-
-    lines = runlog.projection_lines()
-    assert len(lines) == 2
-    brief = next(line for line in lines if "morning brief" in line)
-    assert "failed" in brief and "last completed: never" in brief
-
-
-def test_the_projection_never_repeats_the_failure_text(runlog):
-    """Vault-bound, so the wording a connector chose does not travel with it.
-
-    A 403 that quotes the url it was refused can carry a token in the query
-    string. Fine in the log, which is outside the vault; not fine in a line
-    offered to a synced markdown file.
-    """
-    secret = "https://example.invalid/api?token=not-a-real-token"
-    with pytest.raises(RuntimeError):
-        with runlog.run("morning brief"):
-            raise RuntimeError(f"403 for {secret}")
-
-    line = runlog.projection_line("morning brief")
-    assert secret not in line and "403" not in line
-    assert "failed: see the event log" in line, "the fact of the failure still shows"
-    assert secret in runlog.last_run().failure, "the log itself keeps the whole thing"
-
-
-def test_the_projection_is_scoped_to_one_loop_when_asked(runlog):
-    runlog.record("morning brief", _rows())
-    runlog.record("noon chaser", _rows())
-    assert runlog.last_run("morning brief").loop == "morning brief"
-
-
 # --------------------------------------------------------------------------
 # 6. the reader degrades: one bad row must not cost the whole history
 # --------------------------------------------------------------------------
@@ -642,25 +498,24 @@ def test_a_row_this_version_cannot_parse_does_not_take_the_history_with_it(runlo
 
     rows = runlog.rows()
     assert [row.outcome for row in rows] == [OK, UNREADABLE, OK]
-    assert "could not be read" in rows[1].line()
-    assert "failed" not in rows[1].line(), "it may well be a run that succeeded"
-    assert not rows[1].completed, "an unreadable row is neither a success nor a failed run"
-    assert runlog.last_completed_run() == good
+    assert "could not be read" in rows[1].failure
+    assert rows[1].outcome != FAILED, "it may well be a run that succeeded"
+    assert rows[1].outcome not in (OK, DEGRADED), (
+        "an unreadable row is neither a success nor a failed run"
+    )
+    assert rows[2] == good
 
 
 def test_an_unreadable_rows_timestamp_is_kept_only_if_it_still_looks_like_one(runlog, log):
-    """The last unvetted field on the projection line.
-
-    Everything else there is checked; `at` on the unreadable path comes from a
-    payload nobody could parse, and a schema that made it a record would print
-    its `str()`, urls and all, into the synced file.
+    """`at` on the unreadable path comes from a payload nobody could parse,
+    and a schema that made it a record would print its `str()`, urls and all,
+    as the time of the run.
     """
     log.record(RUN, at={"start": "https://example.invalid/?token=nope"}, loop="morning brief")
     log.record(RUN, at="2026-09-09T06:40:00-07:00", loop="morning brief", surprise="?")
 
     first, second = runlog.rows()
     assert first.at == "unknown time"
-    assert "token=nope" not in runlog.projection_line("morning brief")
     assert second.at == "2026-09-09T06:40:00-07:00", "a real stamp is still worth keeping"
 
 
@@ -688,9 +543,8 @@ def test_an_unreadable_row_keeps_the_loop_it_can_still_read(runlog, log):
 def test_a_list_a_newer_schema_enriched_is_caught_here_and_not_later(runlog, log):
     """The keys are all present, so only a type check catches this one.
 
-    Left unchecked it parses, and then raises from inside `line()` - well past
-    the point where `rows` could have degraded it, and inside the projection
-    that is supposed to be the thing still working.
+    Left unchecked it parses, and then raises from inside a reader - well past
+    the point where `rows` could have degraded it.
     """
     log.record(
         RUN,
@@ -701,55 +555,6 @@ def test_a_list_a_newer_schema_enriched_is_caught_here_and_not_later(runlog, log
     )
 
     assert runlog.rows()[0].outcome == UNREADABLE
-    assert runlog.projection_lines(), "the projection must still render"
-
-
-def test_an_enriched_skip_reason_never_reaches_the_projection_verbatim(runlog, log):
-    """The one stored list whose contents are rendered into the vault line.
-
-    `Skip(**entry)` accepts any value types, so an unchecked skip parses cleanly
-    and `Skip.line` then prints whatever it holds straight into the line that
-    `free_text=False` exists to keep free of connector-chosen text.
-    """
-    log.record(
-        RUN,
-        at="2026-09-08T07:00:00-07:00",
-        loop="morning brief",
-        outcome=DEGRADED,
-        skipped=[
-            {
-                "name": "jira",
-                "source": "jira",
-                "reason": {"code": 403, "url": "https://example.invalid/?token=nope"},
-                "detail": "",
-            }
-        ],
-    )
-
-    assert runlog.rows()[0].outcome == UNREADABLE
-    assert "token=nope" not in runlog.projection_line("morning brief")
-
-
-def test_a_skip_reason_outside_the_vocabulary_is_withheld_from_the_projection(runlog, log):
-    """The string case, which no type check can catch.
-
-    A reason is meant to be a word like `auth` that sends the reader somewhere.
-    Nothing stops a caller putting a connector's sentence there, and the
-    projection prints reasons verbatim into a synced markdown line.
-    """
-    leak = "403 https://example.invalid/?token=nope"
-    log.record(
-        RUN,
-        at=SIX_FORTY.isoformat(),
-        loop="morning brief",
-        outcome=DEGRADED,
-        skipped=[{"name": "jira", "source": "jira", "reason": leak, "detail": ""}],
-    )
-
-    assert leak in runlog.last_run().line(), "the log keeps what the connector said"
-    projected = runlog.projection_line("morning brief")
-    assert "token=nope" not in projected
-    assert "jira (see the event log)" in projected, "the source is still named"
 
 
 def test_a_payload_that_is_not_a_record_at_all_still_degrades(runlog, log):
@@ -761,64 +566,22 @@ def test_a_payload_that_is_not_a_record_at_all_still_degrades(runlog, log):
     log._db.commit()
 
     assert [row.outcome for row in runlog.rows()] == [UNREADABLE]
-    # No readable loop name anywhere, so there is no loop to group under - which
-    # is exactly when a caller has to name the loops it expects.
-    assert runlog.projection_lines() == []
-    (line,) = runlog.projection_lines(["morning brief"])
-    assert UNREADABLE in line and "morning brief" in line
+    assert runlog.rows("morning brief")[0].loop == "?", "it may be any loop's row"
 
 
 def test_a_row_that_cannot_say_which_loop_it_was_still_breaks_the_silence(runlog, log):
     """The subtlest form of the clean-line failure.
 
-    If the `loop` key is the one a newer schema moved, every new row drops out
-    of that loop's history, and the last readable row - from before the trouble
-    started - answers as `last run:` with nothing saying anything is missing.
+    If the `loop` key is the one a newer schema moved, every new row would drop
+    out of that loop's history, and the last readable row - from before the
+    trouble started - would read as the latest with nothing saying otherwise.
     """
     good = runlog.record("morning brief", _rows())
     log.record(RUN, at="2026-09-09T06:40:00-07:00", loopname="morning brief", outcome=OK)
 
-    line = runlog.projection_line("morning brief")
-    assert UNREADABLE in line, "the loop cannot be reported clean while a row is unparseable"
-    assert f"last completed: {good.at}" in line
-    assert "morning brief" in line, "and the line still says which loop it is about"
-
-
-def test_an_unknown_loop_never_becomes_a_loop_of_its_own(runlog, log):
-    """It is not a loop, and a line for it is a permanent phantom outage.
-
-    Each real loop's line already reports the unparseable row, which is where
-    the finding belongs - beside the loop it might have been about.
-    """
-    runlog.record("morning brief", _rows())
-    runlog.record("noon chaser", _rows())
-    log.record(RUN, at="2026-09-09T06:40:00-07:00", loopname="?", outcome=OK)
-
-    assert runlog.loops() == ["morning brief", "noon chaser"]
-    lines = runlog.projection_lines()
-    assert len(lines) == 2
-    assert len(set(lines)) == 2, "two loops must not render the same line"
-    assert all(UNREADABLE in line for line in lines)
-
-
-def test_the_projection_can_be_asked_about_loops_that_have_never_run(runlog):
-    """Day one, or a lost event log: silence is the loudest thing there is.
-
-    Grouping only by what the log holds renders nothing when it holds nothing,
-    so `State.md` goes blank exactly where the failure would show.
-    """
-    assert runlog.projection_lines() == []
-
-    lines = runlog.projection_lines(["morning brief", "noon chaser"])
-    assert lines == [
-        "last run: no run recorded for morning brief yet",
-        "last run: no run recorded for noon chaser yet",
-    ]
-
-
-def test_an_expected_loop_that_has_run_is_not_listed_twice(runlog):
-    runlog.record("morning brief", _rows())
-    assert len(runlog.projection_lines(["morning brief", "noon chaser"])) == 2
+    rows = runlog.rows("morning brief")
+    assert rows[0] == good
+    assert rows[-1].outcome == UNREADABLE, "the unparseable row is still in the loop's history"
 
 
 def test_a_payload_that_will_not_decode_degrades_like_any_other_bad_row(runlog, log):
@@ -830,7 +593,7 @@ def test_a_payload_that_will_not_decode_degrades_like_any_other_bad_row(runlog, 
     log._db.commit()
 
     assert [row.outcome for row in runlog.rows()] == [OK, UNREADABLE]
-    assert f"last completed: {good.at}" in runlog.projection_line("morning brief")
+    assert runlog.rows()[0] == good
 
 
 def test_an_unreadable_last_row_is_not_reported_as_a_failed_run(runlog, log):
@@ -838,10 +601,9 @@ def test_an_unreadable_last_row_is_not_reported_as_a_failed_run(runlog, log):
     good = runlog.record("morning brief", _rows())
     log.record(RUN, at="2026-09-08T07:00:00-07:00", loop="morning brief", surprise="?")
 
-    line = runlog.projection_line("morning brief")
-    assert "failed" not in line
-    assert UNREADABLE in line
-    assert f"last completed: {good.at}" in line
+    rows = runlog.rows("morning brief")
+    assert rows[-1].outcome == UNREADABLE and rows[-1].outcome != FAILED
+    assert rows[0] == good
 
 
 # --------------------------------------------------------------------------
@@ -861,10 +623,9 @@ def test_a_failure_with_no_message_is_not_scored_as_a_success(runlog, blank):
         with runlog.run("morning brief"):
             raise blank
 
-    row = runlog.last_run()
-    assert row.outcome == FAILED and not row.completed
+    row = runlog.rows()[-1]
+    assert row.outcome == FAILED
     assert row.failure == "RuntimeError", "the type is all there is, so it is what is kept"
-    assert "failed: RuntimeError" in row.line()
 
 
 def test_the_direct_form_treats_a_blank_failure_the_same_way(runlog):
@@ -913,13 +674,6 @@ def test_the_row_is_built_from_rows_and_never_from_rendered_text(runlog):
         ],
     )
     assert row.reached == ("calendar",)
-
-
-def test_the_line_holds_the_house_voice(runlog):
-    """It can surface in a DM, so SPEC section 5 applies: hyphens, no stray emoji."""
-    row = runlog.record("morning brief", _rows(jira=UNAUTHORIZED))
-    assert voice_violations(row.line()) == []
-    assert voice_violations(runlog.projection_line("morning brief")) == []
 
 
 def test_the_module_reads_no_clock_of_its_own(runlog):

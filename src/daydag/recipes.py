@@ -9,7 +9,7 @@ USING IT
     gh_open_prs(repo)                          # review state and the CI rollup, one repo
     gh_recent_runs(repo, branch="dev")         # CI health on the watchlist's branch
     vault_path(ids, "Weekly Notes", weekly_note(day))
-    week_range(day), week_label(day), next_week_label(day)
+    week_range(day), week_label(day)
 
 CONTRACTS
     1. Calendar is queried DAY BY DAY. One 5-day pull returned 156,681 chars
@@ -85,7 +85,6 @@ __all__ = [
     "is_user_id",
     "jira_moved_on",
     "meeting_prep",
-    "next_week_label",
     "slack_channel_on",
     "slack_dms_on",
     "slack_fields",
@@ -655,9 +654,7 @@ def week_range(day: date) -> tuple[date, date]:
     """The Monday and Friday of ``day``'s week.
 
     Mon-Fri, not Sun-Sat: `0817-0821.md` is "Week of August 17-21, 2026". A
-    Saturday or Sunday therefore belongs to the week just ending, which is the
-    section 3.6 trap - the Sunday week-ahead loop runs inside the *old* week and
-    wants :func:`next_week_label`.
+    Saturday or Sunday therefore belongs to the week just ending.
     """
     monday = day - timedelta(days=day.weekday())
     return monday, monday + timedelta(days=4)
@@ -667,11 +664,6 @@ def week_label(day: date) -> str:
     """``MMDD-MMDD`` for the Mon-Fri week containing ``day``."""
     monday, friday = week_range(day)
     return f"{monday.strftime('%m%d')}-{friday.strftime('%m%d')}"
-
-
-def next_week_label(day: date) -> str:
-    """``MMDD-MMDD`` for the week after ``day``'s - what a Sunday run wants."""
-    return week_label(day + timedelta(days=7))
 
 
 def weekly_note(day: date) -> str:

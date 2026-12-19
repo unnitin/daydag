@@ -1,6 +1,6 @@
 ---
 name: expenses
-description: "File Nitin's receipts into Ramp (Rippling until 2026-10-18). Finds unfiled receipts in Gmail (Uber parsed against real mail; DoorDash and others by a generic Total-line rule), drops Uber's charge summaries and tip duplicates, lists them with permalinks, forwards each to Rippling's receipts inbox ONLY after he says go, labels and logs it so nothing is offered twice, and reconciles a trip against an Amex activity export. Airfare, accommodations and car rental go through Perk, not Ramp: it sets those aside and files nothing for them. Use for \"file my receipts\", \"expense my uber rides\", \"what's not in rippling yet\", \"reconcile my amex\", \"expenses for the LA trip\". Do NOT use for approving other people's Spend requests (a Rippling task in his inbox, not a loop) or for anything that writes to the vault."
+description: "File Nitin's receipts into Ramp (Rippling until 2026-10-18). Finds unfiled receipts in Gmail (Uber parsed against real mail; DoorDash and others by a generic Total-line rule), drops Uber's charge summaries and tip duplicates, lists them with permalinks, forwards each to Rippling's receipts inbox ONLY after he says go, labels and logs it so nothing is offered twice. Airfare, accommodations and car rental go through Perk, not Ramp: it sets those aside and files nothing for them. Use for \"file my receipts\", \"expense my uber rides\", \"what's not in rippling yet\", \"expenses for the LA trip\". Do NOT use for approving other people's Spend requests (a Rippling task in his inbox, not a loop) or for anything that writes to the vault."
 daydag:
   writes:
     # The marker on a forwarded mail, and its row in the event log. Nothing in
@@ -262,20 +262,6 @@ employee accounts)"*. A line joins a run only once it is approved, so one
 submitted batch can split across two runs. "Awaiting payment" with no date
 before the next run is normal: tell him the next run date before he asks AP.
 
-## The report, by day
-
-When he wants to see the expense report before submitting it, or asks what a
-trip cost day by day:
-
-```sh
-python -m daydag.expenses report batch.json --out trip-by-day.md
-```
-
-Every row of the batch under its purchase day with a time, a subtotal per day,
-the total, the split by category, and a ✓ on what Rippling already has. Paste
-it as printed; the `--out` file is his to keep outside the repo. For the memo
-to carry the route, the review needs the message bodies (step 2).
-
 ## How a reimbursement is staged
 
 A forward **is** the staging. Rippling's receipts inbox scans the mail and
@@ -297,21 +283,6 @@ trip's state (`CA Driver Benefits`). Anything else in the window is *where?*.
 DoorDash and the generic sources carry whatever addresses the mail has; an
 order delivered to the hotel places itself, one with no address does not.
 Nothing here guesses from the amount or the merchant.
-
-## Reconcile a trip against Amex
-
-Amex sends nothing to his work mailbox (checked over 180 days, 2026-10-15). What
-Amex gives him is the activity export: Statements & Activity > Download > CSV.
-He drops the file somewhere outside the repo; then:
-
-```sh
-python -m daydag.expenses reconcile batch.json --amex /path/to/activity.csv
-```
-
-Three lists: matched, receipts with no charge yet, charges with no receipt.
-The third is the one he acts on - a lunch he still has to photograph into
-Ramp, or a hotel, flight or rental car that belongs in Perk. **A statement line is never forwarded**: Rippling
-needs the receipt, and the CSV is not one.
 
 ## What never happens
 
@@ -344,7 +315,7 @@ Calendar unreachable, or no flight and no stay in the window: say so, and run
 without a trip - every row is then offered, with the dates he gave as the only
 frame. Gmail unreachable: one line, "couldn't check gmail", stop. Log unreachable:
 run with the label exclusion only, and say the log was not checked so a
-re-offer is possible. No CSV: skip reconcile, say so. An unverified source
+re-offer is possible. An unverified source
 (anything but Uber) prints a heads-up line; read those two fields before go.
 
 ## Not this skill

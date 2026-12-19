@@ -96,9 +96,7 @@ LIST_KEYS = ("writes", "reads", "consumes", "emits")
 SENSITIVITIES = frozenset({"private", "shared"})
 
 #: The one autonomous Slack destination this system may ever address (SPEC
-#: guardrail 1). Named rather than left implicit inside `PRIVATE_SURFACES` so
-#: `daydag.delivery` - the module that actually sends there - imports the
-#: identifier instead of carrying a second hand-typed copy of the string.
+#: guardrail 1), named so the guardrail that pins it reads as a rule.
 DM_SURFACE = "slack:dm-nitin"
 
 # Surfaces a `sensitivity: private` skill may reach. Everything else has an
@@ -172,6 +170,14 @@ class Registry:
         SPEC section 10.1 as a check instead of a paragraph. Its failure mode is
         a person's career record, which is not a thing to leave to convention.
         A skill that was never loaded is refused too, rather than read as shared.
+
+        NOTHING CALLS THIS TODAY. Its one caller, `daydag.delivery`, never sent
+        and retired on 2026-12-18; skills route their own output as Claude
+        sessions, outside the package. Kept, on his call, as the check any
+        future send path must go through. Until one does, a private skill's
+        output is kept private by its own instructions and by its manifest's
+        `sensitivity: private`, which a guardrail pins (see GAP 6 in
+        `tests/test_guardrails.py`).
         """
         block = self._manifests.get(skill)
         if block is None:

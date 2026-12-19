@@ -307,14 +307,9 @@ def test_weekly_note_names_a_monday_to_friday_range():
 
 
 def test_a_sunday_belongs_to_the_week_that_is_closing():
-    """The section 3.6 trap: the Sunday loop runs inside the *old* week.
-
-    So the closing note and the incoming note are two different files, and
-    asking for "this week" on a Sunday evening gets the one just ended.
-    """
+    """Asking for "this week" on a Sunday evening gets the one just ended."""
     sunday = date(2026, 9, 6)
     assert recipes.week_label(sunday) == "0831-0904"
-    assert recipes.next_week_label(sunday) == "0907-0911"
 
 
 def test_meeting_prep_uses_the_same_plain_date_name():

@@ -58,6 +58,19 @@ def _payloads(calendar=(), vault=""):
     return {"calendar": list(calendar), "slack": [], "gmail": [], "vault": vault}
 
 
+#: One mail that is not a meeting note: enough for an ingest sweep to run (an
+#: empty inbox returns before filing anything) without placing a note.
+ONE_MAIL = [
+    {
+        "id": "m1",
+        "subject": "lunch?",
+        "date": "2026-09-07T10:00:00-07:00",
+        "body": "hi",
+        "permalink": "https://example.invalid/m1",
+    }
+]
+
+
 # --------------------------------------------------------------------------
 # the differentiator: a gap created today, reported tomorrow
 # --------------------------------------------------------------------------
@@ -166,17 +179,18 @@ def test_a_hand_written_chase_item_reaches_the_brief(home):
 def test_a_private_chase_item_never_reaches_the_vault_through_the_runner_when_rule_7_is_on(
     home, withholding
 ):
-    """The runner writes `State.md` back, so it inherits the one `_visible`
-    gate - or it becomes a second writer with its own idea of the rules.
+    """The runner writes `State.md` back (`render ingest --write-state`), so it
+    inherits the one `_visible` gate - or it becomes a second writer with its
+    own idea of the rules.
     Under the rule-7 switch since #180; see the sibling below for the default."""
     log = EventLog.open(home["log"])
     log.record(CHASED, sensitivity="private", owner="VP-AI", ask="SECRET-ASK", key="k1")
 
     run.render(
-        "morning",
+        "ingest",
         now=MONDAY,
         identities=home["identities"],
-        payloads=_payloads(),
+        payloads={**_payloads(), "gmail": ONE_MAIL},
         log=home["log"],
         write_state=True,
     )
@@ -196,10 +210,10 @@ def test_a_private_chase_item_reaches_state_md_through_the_runner_by_default(hom
     log.record(CHASED, sensitivity="private", owner="VP-AI", ask="SECRET-ASK", key="k1")
 
     run.render(
-        "morning",
+        "ingest",
         now=MONDAY,
         identities=home["identities"],
-        payloads=_payloads(),
+        payloads={**_payloads(), "gmail": ONE_MAIL},
         log=home["log"],
         write_state=True,
     )
@@ -372,12 +386,6 @@ def test_the_evening_does_not_remember_tomorrows_meetings(home):
     assert _meetings(home) == []
     wednesday = _render(home, "morning", TUESDAY + timedelta(days=1))
     assert "Tomorrow's sync" not in wednesday
-
-
-def test_the_week_ahead_remembers_nothing_from_next_week(home):
-    sunday = MONDAY - timedelta(days=1)
-    _render(home, "week-ahead", sunday, [_at(MONDAY, 9, "Monday sync", "e8")])
-    assert _meetings(home) == []
 
 
 def test_rendering_the_same_day_three_times_records_each_meeting_once(home):

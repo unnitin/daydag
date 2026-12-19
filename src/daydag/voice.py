@@ -84,7 +84,6 @@ class Push(Enum):
 
     MORNING_BRIEF = "morning_brief"
     EOD_WRAP = "eod_wrap"
-    WEEK_AHEAD = "week_ahead"
     INGEST_DIGEST = "ingest_digest"
     PREP_PING = "prep_ping"
     NUDGE = "nudge"
@@ -95,7 +94,6 @@ class Push(Enum):
 _TEMPLATES: dict[Push, str] = {
     Push.MORNING_BRIEF: "morning. {day} - {count} meetings",
     Push.EOD_WRAP: "wrap: {closed} closed, {moved} moved, {confirm} to confirm",
-    Push.WEEK_AHEAD: "week ahead - shape of it below",
     Push.INGEST_DIGEST: "logged from {meeting}: {summary}. anything wrong, lmk",
     Push.PREP_PING: "{meeting} in 30 - talking points in thread",
     Push.NUDGE: "hey {owner} - following up on this: {quote} ({permalink})",

@@ -52,9 +52,9 @@ KNOWN LIMIT
     address domain when that is unset.
 
     WIRING. `run._prep` reads leadership from here and the loops that seed a
-    ledger observe the meetings that have already happened. `brief` and
-    `week_ahead` still build their Audience from `PREP_LEADERSHIP` in `.env`
-    until #119 lands, so that key is unioned in, not replaced.
+    ledger observe the meetings that have already happened. `brief` still
+    builds its Audience from `PREP_LEADERSHIP` in `.env` until #119 lands, so
+    that key is unioned in, not replaced.
 """
 
 from __future__ import annotations

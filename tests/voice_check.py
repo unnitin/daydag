@@ -12,8 +12,8 @@ CONTRACTS
     2. Emoji only from SANCTIONED_EMOJI. The warning sign is plain U+26A0, NOT
        the emoji-presentation U+26A0 U+FE0F - invisible in most editors, and
        visible in the vault, which is the one place it matters. `voice.WARN`
-       is that glyph; `brief.WARN` and `week_ahead.WARN` are literal copies,
-       and `test_voice.py` pins all three.
+       is that glyph; `brief.WARN` is a literal copy, and `test_voice.py`
+       pins both.
     3. Evidence or silence (guardrail 3). A `- ` bullet passes
        `unsourced_claims` when it carries a citation or one of ADMISSIONS. A
        citation is `brief._EVIDENCE`, imported and not spelt again, so the
@@ -85,7 +85,6 @@ _EMOJI = re.compile("[\U0001f300-\U0001faff\U00002600-\U000027bf\u2b00-\u2bff]")
 SAMPLE_DATA: dict[str, dict[str, object]] = {
     "morning_brief": {"day": "tue", "count": 4},
     "eod_wrap": {"closed": 2, "moved": 3, "confirm": 1},
-    "week_ahead": {},
     "ingest_digest": {"meeting": "the 2pm call", "summary": "2 commitments"},
     "prep_ping": {"meeting": "pod steering"},
     "nudge": {

@@ -1,10 +1,10 @@
-"""Review distribution - metric 2 of the team's "How we work" doc.
+"""The transform repo's review health - what `weekly-planning` reads every Friday.
 
-Plan: `docs/how-we-work-skills.md` §4 D2. The doc asks *who is reviewing*, so
-unlike coverage this report does name reviewers - by people-directory role
-token, never by GitHub login, which is what keeps it safe to mirror into a
-vault file. The rest is the three §2 rules a machine can see: risk tier,
-stale open PRs, and drafts left past a week.
+The "How we work" doc asks *who is reviewing*, so this report names reviewers -
+by people-directory role token, never by GitHub login. The rest is the three
+review rules a machine can see: risk tier, stuck open PRs, and drafts left past
+a week. The ticket-coverage half and its tests retired on 2026-12-18 (tag
+`pre-value-pass-2026-12-18`).
 """
 
 from datetime import UTC, date, datetime
@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from daydag import team_practices as tp
+from daydag.pulse import FORBIDDEN_IN_OUTPUT
 
 REPO = "CreateMusicGroup/cmg-sdp-transform"
 WEEK_OF = date(2026, 9, 14)
@@ -225,14 +226,49 @@ def test_a_draft_is_not_also_reported_as_stale():
 
 
 # --------------------------------------------------------------------------
-# the event log
+# what a public report may not say
 # --------------------------------------------------------------------------
 
 
-def test_rows_are_one_per_role_token_per_week():
-    prs = [reviewed(1, by=["login-a", "login-b"]), reviewed(2, by=["login-a"])]
-    rows = tp.reviews(prs, [], repo=REPO, week_of=WEEK_OF, roles=ROLES, now=NOW).rows()
-    assert rows == [
-        {"repo": REPO, "week_of": "2026-09-14", "reviewer": "vp-data", "reviewed": 2},
-        {"repo": REPO, "week_of": "2026-09-14", "reviewer": "eng-sr", "reviewed": 1},
-    ]
+@pytest.mark.guardrail
+def test_a_pull_request_has_no_author_field():
+    """Structural, not a rule in prose: the report cannot leak what it never keeps."""
+    assert "author" not in tp.PullRequest.__dataclass_fields__
+
+
+@pytest.mark.guardrail
+def test_the_render_carries_none_of_the_forbidden_vocabulary():
+    """`pulse.FORBIDDEN_IN_OUTPUT` - a review report is not a productivity metric."""
+    merged = [reviewed(1, by=["login-a"]), reviewed(2, by=["review-bot"], paths=("models/x.sql",))]
+    open_prs = [reviewed(3, by=[("login-b", 5)]), reviewed(4, draft=True)]
+    text = tp.reviews(merged, open_prs, repo=REPO, week_of=WEEK_OF, roles=ROLES, now=NOW).render()
+    assert [word for word in FORBIDDEN_IN_OUTPUT if word in text] == []
+
+
+# --------------------------------------------------------------------------
+# reading what gh hands back, and the command the friday plan runs
+# --------------------------------------------------------------------------
+
+
+def test_from_record_derives_the_url_when_the_query_did_not_ask_for_it():
+    assert reviewed(7).url == f"https://github.com/{REPO}/pull/7"
+
+
+def test_from_record_keeps_the_url_the_query_did_return():
+    assert (
+        reviewed(7, url="https://github.example/x/pull/7").url == "https://github.example/x/pull/7"
+    )
+
+
+def test_the_command_reads_two_saved_answers_and_prints_the_report(tmp_path, capsys):
+    import json
+
+    stuck = {"number": 9, "isDraft": False, "createdAt": "2026-01-05T10:00:00Z", "reviews": []}
+    (tmp_path / "merged.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "open.json").write_text(json.dumps([stuck]), encoding="utf-8")
+    argv = ["reviews", str(tmp_path / "merged.json"), str(tmp_path / "open.json")]
+    assert tp.main([*argv, "--week-of", "2026-12-14", "--repo", REPO]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("reviews - week of dec 14")
+    assert "nothing merged that week" in out
+    assert "#9 " in out and f"https://github.com/{REPO}/pull/9" in out
