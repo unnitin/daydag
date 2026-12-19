@@ -84,6 +84,7 @@ from daydag import (
     movement,
     prep_ahead,
     recipes,
+    transcript,
 )
 from daydag.config import ConfigError, resolve_reference, timezone_for
 from daydag.ledger import (
@@ -146,6 +147,21 @@ _NO_REMEMBER = frozenset({"prep", "ingest"})
 #: What the gmail step must hand back per note (#168). Search results are
 #: metadata only; the body is where attendance evidence and next steps live.
 GMAIL_FIELDS = ("id", "subject", "date", "body", "permalink")
+
+#: The morning reads a note's subject, date and link and never its body - it
+#: says a note landed and attaches it to its meeting (`brief`, `_attach_notes`).
+#: Bodies were ~110k characters of a morning's context on 2026-12-11, read by
+#: nothing. The ingest sweep, which does read them, keeps PLAIN_TEXT.
+_MORNING_GMAIL_FIELDS = ("id", "subject", "date", "permalink")
+_MORNING_GMAIL_HOW = (
+    "search with pageSize 15, following nextPageToken to the end, then get_message"
+    " EVERY hit's message id in MINIMAL - results alone carry no date and no link,"
+    " and the morning reads no body. One record per note: id, subject, date (the"
+    " mail's own), permalink (viewUrl)"
+)
+#: A search answer over ~100k characters is refused outright (2026-12-19:
+#: thirty sent threads were 103k), so the morning's mail searches page.
+_MORNING_MAIL_PAGE = 15
 
 #: Loops that READ the rehydrated ledger. `chase`, `ingest` and `ship` never
 #: look at one.
@@ -274,7 +290,9 @@ def plan(
         ),
         Step(
             "gmail",
-            "search, then get_message EVERY hit in PLAIN_TEXT - results alone are"
+            _MORNING_GMAIL_HOW
+            if loop == "morning"
+            else "search, then get_message EVERY hit in PLAIN_TEXT - results alone are"
             " metadata, and a note without its body has no next steps and no"
             " attendance evidence. One record per note: id (the message id - the"
             " ingest sweep dedupes on it), subject, date (the mail's own), body"
@@ -293,8 +311,9 @@ def plan(
             # Sep 10 meeting's note landed 00:56 PDT on Sep 11.
             {
                 "query": recipes.gmail_gemini_notes(after=_overnight_opened(overnight)),
-                "format": "PLAIN_TEXT",
-                "fields": list(GMAIL_FIELDS),
+                "format": "MINIMAL" if loop == "morning" else "PLAIN_TEXT",
+                **({"pageSize": _MORNING_MAIL_PAGE} if loop == "morning" else {}),
+                "fields": list(_MORNING_GMAIL_FIELDS if loop == "morning" else GMAIL_FIELDS),
             },
         ),
         Step(
@@ -415,8 +434,10 @@ def _morning_check_steps(loop: str, identities: Mapping[str, str], day: date) ->
     steps = [
         Step(
             "closure",
-            f"{read.how} Put it under `closure` in the payloads, keyed by the permalink.",
-            read.to_dict(),
+            f"{read.how} Pass response_format detailed to both reads: concise drops"
+            " each message's ts and sender. Put it under `closure` in the payloads,"
+            " keyed by the permalink.",
+            {**read.to_dict(), "response_format": "detailed"},
         )
         for read in closure.closure_steps([ask for _, ask, _ in checks])
     ]
@@ -441,9 +462,20 @@ def _morning_check_steps(loop: str, identities: Mapping[str, str], day: date) ->
     steps.append(
         Step(
             "morning_mail_sent",
-            "search, then one record per SENT message (not per thread) with threadId, id,"
-            " snippet, subject, to, date and the permalink (viewUrl)",
-            {"query": recipes.gmail_sent_since(since)},
+            "search with pageSize 15, following nextPageToken to the end, then"
+            " get_message in MINIMAL for each hit's message id (the id inside the"
+            " thread, not the thread's) - not get_thread, which returns every message"
+            " in the thread at ten times the size. One record per SENT message with"
+            " threadId, id, snippet, subject, to, date and the permalink (viewUrl)",
+            # The hit is his own sent mail 98% of the time and his latest in the
+            # thread 82% (298 hits measured 2026-12-19); a row whose only answer
+            # is an older message in a thread he wrote in since is the price of
+            # reading ~1k a hit instead of ~13k.
+            {
+                "query": recipes.gmail_sent_since(since),
+                "format": "MINIMAL",
+                "pageSize": _MORNING_MAIL_PAGE,
+            },
         )
     )
     to_him = (
@@ -2158,16 +2190,35 @@ def _unchecked(payloads: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _steps_by_source(steps: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+    """How many plan steps ask for each source."""
+    counts: dict[str, int] = {}
+    for step in steps:
+        source = str(step.get("source") or "")
+        counts[source] = counts.get(source, 0) + 1
+    return counts
+
+
+def _count(value: Any) -> str:
+    if isinstance(value, str):
+        return f"({len(value):,} chars)"
+    if value is None:
+        return "(none)"
+    return f"({len(value)})" if isinstance(value, (list, dict)) else ""
+
+
 def main(argv: list[str] | None = None) -> int:
-    """`plan` writes JSON to stdout; `render` reads payloads from stdin, or
-    from the file `--payloads <path>` names."""
+    """`plan` writes JSON to stdout; `render` reads payloads from stdin, from
+    the file `--payloads <path>` names, or from the run's own transcript
+    (`--session <id>` / `--transcript <path>`)."""
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) < 2 or args[0] not in {"plan", "render"}:
         print(
             "usage: python -m daydag.run {plan|render} {"
             + "|".join(LOOPS)
             + "} [--log PATH] [--write-state] [--mirrors [--prefetched]]"
-            + ' [--for "<meeting or person>"] [--calendar PATH] [--payloads PATH] [--full]'
+            + ' [--for "<meeting or person>"] [--calendar PATH] [--payloads PATH]'
+            + " [--session ID | --transcript PATH] [--full]"
         )
         return 2
 
@@ -2220,6 +2271,23 @@ def main(argv: list[str] | None = None) -> int:
             print("--payloads needs the path of the fetched payloads json", file=sys.stderr)
             return 2
         payloads_path = Path(after[0])
+    # `--session <id>` (or `--transcript <path>`) builds the payloads from the
+    # run's own transcript (`daydag.transcript`): the connector results are
+    # already on disk, so the agent fetches and never copies. `--payloads`
+    # given too fills or overrides keys, for a step the transcript cannot shape.
+    transcript_path = None
+    for flag in ("--session", "--transcript"):
+        if flag in args:
+            after = args[args.index(flag) + 1 :]
+            if not after or after[0].startswith("--"):
+                print(f"{flag} needs a value", file=sys.stderr)
+                return 2
+            transcript_path = (
+                Path(after[0]) if flag == "--transcript" else transcript.locate(after[0])
+            )
+            if transcript_path is None or not transcript_path.exists():
+                print(f"no transcript for {after[0]}", file=sys.stderr)
+                return 1
     try:
         identities = Identities.from_file(Path(".env"))
         now = datetime.now().astimezone()
@@ -2229,11 +2297,33 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps(built.to_dict(), indent=2))
         else:
-            payloads = (
-                json.loads(payloads_path.read_text(encoding="utf-8"))
-                if payloads_path is not None
-                else json.load(sys.stdin)
-            )
+            if transcript_path is not None:
+                session = transcript.Transcript.load(transcript_path)
+                steps = session.plan_steps(loop) or [
+                    step.to_dict()
+                    for step in plan(loop, now=now, identities=identities, log=log).steps
+                ]
+                payloads = transcript.payloads(steps, session.calls, identities)
+                given = _steps_by_source(steps)
+                missing = sorted(set(given) - set(payloads))
+                # A terminal only: in a headless run stderr reaches the agent
+                # beside what it must post, and a stray line posted is a post
+                # that no longer matches what render printed.
+                if sys.stderr.isatty():
+                    print(
+                        "from the transcript: "
+                        + ", ".join(f"{k} {_count(payloads[k])}" for k in sorted(payloads))
+                        + (f"; nothing answered {', '.join(missing)}" if missing else ""),
+                        file=sys.stderr,
+                    )
+                if payloads_path is not None:
+                    payloads.update(json.loads(payloads_path.read_text(encoding="utf-8")))
+            else:
+                payloads = (
+                    json.loads(payloads_path.read_text(encoding="utf-8"))
+                    if payloads_path is not None
+                    else json.load(sys.stdin)
+                )
             pulse, report = None, None
             if with_mirrors:
                 try:
