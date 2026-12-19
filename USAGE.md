@@ -236,52 +236,33 @@ Payloads: `{"calendar": [...], "prep_ahead": {"<event id>": {"notes": [...],
 "deck": [...], "slack": [...], "points": [...], "ideas": [...]}}}` - each read's
 `put_under` names its key. `ideas` render only for a rule that asks for them,
 labelled as suggestions; a deck that would not open is one line.
-## The soak (passed on paper; re-runs after #185)
-
-`soak report` reads "11/5 days - passed", and the arithmetic holds. What it
-counted does not show the brief works, for three reasons (audit of 12 Oct):
-
-- **The briefs it counted were not the render.** 9 of the 10 counted days were
-  rewritten by hand, because the render overflows a Slack message (#185). The
-  renderer's own output never drew a logged edit.
-- **Logging stopped at the pass.** After 21 Sep he gave roughly 56 to 69 pieces
-  of loop feedback in chat; 2 were logged. `soak shipped` is written by the
-  agent, so a zero-edit day does not show the brief was read.
-- **A repeat is matched by exact wording.** "Check the live source before
-  reporting it open" came 14 to 16 times on 8 days and never registered as one.
-
-So #13 stays open. The gate re-runs on the rendered brief once #185 lands:
-log every reaction to a loop's output the day it is given, mark a day shipped
-only when the render went out unedited, and fold a repeat when it is the same
-idea, not only the same words. The commands are unchanged.
-
-After reading a brief:
+## How DayDAG is doing
 
 ```sh
-LOG=~/.local/state/daydag/events.db
-python -m daydag.soak shipped --log $LOG
-python -m daydag.soak note "put the clashes above the meeting list" --log $LOG
-python -m daydag.soak report  --log $LOG
+python -m daydag.soak report --log ~/.local/state/daydag/events.db    # --days N, --day YYYY-MM-DD
 ```
 
 ```
-soak: 11/5 days - passed
-  2026-09-15  13 edits
-  2026-09-17  16 edits
-  ...
-  2026-10-07  0 edits
+daydag, last 14 days (sat 5 dec to fri 18 dec)
+morning: posted 5 of 10 working days
+  tue 15 dec: 1 try, exit 1 - Claude Code is still loading your organization's settings...
+  wed 16 dec: 3 tries, no log (see runs/launchd.log)
+sponsor-page: finished 1 of 5 working days
+  last, mon 14 dec: RESULT: no answers waiting + nothing on 2026-12-16
+loops rendered: morning 5
+  not run: eod (last tue 17 nov) · prep (last tue 6 oct) · ...
 ```
 
-A repeat shows as `⚠ asked twice, fold it into the skill: <the edit>` under the days.
+It records nothing of its own. A morning counts as posted when `soak shipped`
+wrote that day's row; a scheduled job's day is read from the files its gate and
+script left in `~/.local/state/daydag/runs/` (attempts, the log's exit line and
+last line, the progress site's `RESULT:`); loop use is the run log's rows. A job
+is counted from the first day it left a file, and today only once it has tried.
 
-Say it the way you said it - the journal spots a repeat by matching the text,
-and a tidied paraphrase reads as a new request. A repeat is the useful signal,
-not the count: SPEC §8 folds anything asked twice into the skill. Once you have,
-`soak folded "<the edit>"`, or the gate stays shut.
+This replaced the five-day soak gate (#13), an edit counter that passed on
+paper while 9 of its 10 days were rewritten by hand (#185). Its `note` and
+`folded` commands retired on 2026-12-18; the rows they wrote stay in the log.
 
-The journal lives in the same event log as everything else, marked private, so
-it never reaches the vault - an edit quotes the brief, and the brief carries
-meeting titles and names.
 ## People: what it knows about who
 
 Two config values used to carry everything the system knew about people, and
@@ -328,7 +309,7 @@ The morning brief runs itself at 06:43 on weekdays: a launchd job on this Mac
 starts one headless Claude Code run (`scripts/morning.sh`), which plans,
 fetches over your claude.ai connectors, renders, and posts to your DM - the
 message, and the thread reply when there is one. It can post only to your DM,
-and logs the soak day as shipped only when the post is byte-for-byte what
+and records the day as shipped only when the post is byte-for-byte what
 render printed. Only the morning is scheduled (your call, 2026-10-12); the
 other loops stay on demand.
 

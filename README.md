@@ -11,11 +11,9 @@ instead of re-deriving it.
 
 **Status: in development.** All seven loops the skill advertises now run. One of
 them - the morning brief - has been checked end to end against live connectors
-on days verified by hand; the other six run but have not, and that gap is where every defect found so far has lived. The
-morning brief's five-day soak (#13) passed on paper only: nearly every brief it
-counted was rewritten by hand, because the render overflows a Slack message
-(#185), so it re-runs once the render is what ships. Nothing runs on a
-schedule. See [USAGE.md](USAGE.md) for the per-loop split and how to run one.
+on days verified by hand; the other six run but have not, and that gap is
+where every defect found so far has lived. `python -m daydag.soak report` says
+how the scheduled runs went and which loops get used. See [USAGE.md](USAGE.md) for the per-loop split and how to run one.
 
 Only the morning brief runs on a schedule (USAGE.md, "The scheduled morning");
 the other loops' schedule is #25. Not built yet, each an issue: the chaser's clocks and nudge
@@ -49,7 +47,7 @@ artifact is the load-bearing rule; the rest is plumbing.
 | `closure` | Open is a verdict, not a default: the reply under every ask is read before the ask is reported open |
 | `vault` | The write under `State.md` and `Style.md`: a whole-note replace that is atomic, a compare-and-swap against what was read, and refuses an iCloud placeholder. The line-edit planner was retired with no caller |
 | `voice` | The template for every push, the sanctioned warning glyph and the one-line clip. The house voice itself is asserted by the suite (`tests/voice_check.py`), not at run time |
-| `runlog` | One row per run in the event log, so a brief that never arrived can still be explained |
+| `runlog` | One row per run in the event log, so a brief that never arrived can still be explained; `soak report` reads it |
 | `recipes` | SPEC §4's prose as literal, testable queries |
 | `payloads` | Reading a connector's answer while it is still unvalidated - `recipes` asks, this reads |
 | `brief` | SPEC §3.1's morning brief: the assembler every other loop composes from |
@@ -59,7 +57,7 @@ artifact is the load-bearing rule; the rest is plumbing.
 | `prep_ahead` | Day-before prep for the calls his `## Prep rules` name - rows he edits, not code |
 | `people` | Who someone is - ids, title, DM, groups, how often met - with stated facts outranking inferred ones |
 | `run` | The two-phase contract that makes a loop runnable: plan the fetch, assemble the push |
-| `soak` | The five-day gate's journal: every edit he asks for, and whether a repeat is still outstanding |
+| `soak` | How DayDAG is doing: mornings posted, each scheduled job's misses and why, loop use; `shipped` stops a second post |
 | `ingestion` | SPEC §3.3's classifier: five labels, biased to precision, no write path |
 | `movement` | What the live sources say moved, proposed for confirmation - never a closure, no write path |
 | `call_notes` | The ingest sweep (idempotent on the gmail message id) and the EOD calls section: attendance per note, provenance on every line, ranked priorities; actionable items recorded for the `State.md` chase list (#180) |

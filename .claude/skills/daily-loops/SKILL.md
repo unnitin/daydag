@@ -84,8 +84,8 @@ is the unfitted render, for the terminal when he asks what a "+N" hides, and
 it writes nothing a later brief reads - pass the same `--log` so it sees the
 remembered gaps and gave-up titles too. The fit's one-line summary is recorded in the event log as
 `morning_fit` and printed to stderr only in a terminal; it is never part of the
-post. Log the soak day as shipped only when the posted text is byte-for-byte
-what render printed.
+post. Record the day as shipped (`soak shipped`, see "Ending a run") only when
+the posted text is byte-for-byte what render printed.
 
 `plan` gives you one step per source. Run each one **exactly as given** - the
 query is built from `daydag.recipes`, which carries the bounds the #2 audit
@@ -373,35 +373,25 @@ docstring. If it is a fact that will be stale in a month, it belongs in `referen
 
 ## Ending a run
 
-Append one line to the run log in `DayDAG/State.md`: timestamp · loop · sources
-reached · sources skipped. There is no platform observability behind this, so that
-line is the only way a silent failure is diagnosable afterwards.
-
-## While the soak is running (M2-5, #13)
-
-The morning brief is inside its five-day gate. Two extra steps, both after the
-push is on screen, both against the SAME log the run used:
+Render with `--log` and the run writes its own row to the event log (`runlog`);
+nothing goes into `DayDAG/State.md`. After the morning is posted, record it
+against the SAME log the run used - `scripts/morning.sh` checks this row so it
+never posts twice:
 
 ```sh
 python -m daydag.soak shipped --log ~/.local/state/daydag/events.db
-python -m daydag.soak note "<his words, verbatim>" --log ~/.local/state/daydag/events.db
 ```
 
-**Log every edit he asks for, in his wording, one `note` each.** That count is
-the §8 brief-fitness baseline and the thing the gate actually measures. Quote
-him rather than paraphrasing - the journal matches repeats on the text, and a
-tidied-up paraphrase reads as a different request and hides the repeat.
+## How DayDAG is doing
 
-An edit he asks on a second day is the signal that matters: SPEC §8 says
-*anything he asks twice gets folded into the skill*. `report` flags those with
-`⚠ asked twice`. When one has actually been folded in, record it, or the gate
-can never close:
+When he asks how the agents are doing, or whether the morning went out:
 
 ```sh
-python -m daydag.soak folded "<the edit>" --log ~/.local/state/daydag/events.db
-python -m daydag.soak report  --log ~/.local/state/daydag/events.db
+python -m daydag.soak report --log ~/.local/state/daydag/events.db   # --days 14 by default
 ```
 
-Do not "fix it quickly" in the renderer and skip the `note`. An unlogged edit is
-a day of the gate spent for nothing, and the churn it represents is exactly what
-the five days exist to surface while it is still cheap.
+It reads only what the runs already left: the days the morning was posted, each
+scheduled job's attempts, exit and last line per working day, and how often each
+loop was rendered. Quote its lines; read `runs/<job>-<day>.log` for the detail
+behind a failure. Never file the report in the vault - a failure line can carry
+a path or a url.

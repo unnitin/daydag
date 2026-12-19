@@ -37,8 +37,10 @@ import pytest
 from daydag.call_notes import CHASED
 from daydag.pulse import Mirror, Pulse
 from daydag.runlog import (
+    DEGRADED,
     FAILURE_LIMIT,
     NO_PROBE,
+    OK,
     REACHED,
     RUN,
     SKIPPED,
@@ -153,7 +155,7 @@ def test_a_morning_run_leaves_its_row_in_the_log_and_nothing_in_the_vault(
     (payload,) = log.recorded(RUN)
     row = RunRow.from_payload(payload)
     assert row.at == SIX_FORTY.isoformat(), "the row is stamped by the injected clock"
-    assert row.completed and row.reached == ("calendar",)
+    assert row.outcome in (OK, DEGRADED) and row.reached == ("calendar",)
     assert [(skip.name, skip.reason) for skip in row.skipped] == [("jira", NO_PROBE)]
 
     # -- and the vault, rewritten from the same log, carries none of it -----
@@ -162,10 +164,6 @@ def test_a_morning_run_leaves_its_row_in_the_log_and_nothing_in_the_vault(
     assert "perf-conversation" in written, "#180: private chase items are written like normal"
     for leaked in ("morning brief", "reached:", NO_PROBE):
         assert leaked not in written, f"{leaked!r} reached a synced markdown file"
-
-    # The one line the vault MAY carry keeps the wording of nothing.
-    (projection,) = runlog.projection_lines()
-    assert "morning brief" in projection and "jira (no probe)" in projection
 
 
 def test_a_morning_that_dies_partway_still_leaves_a_row(tmp_path, morning_repo, git_env):
@@ -188,10 +186,12 @@ def test_a_morning_that_dies_partway_still_leaves_a_row(tmp_path, morning_repo, 
             Pulse(mirrors=[Mirror.attach(tmp_path / "gone.git", cursor="HEAD")]).items()
 
     row = RunRow.from_payload(log.recorded(RUN)[0])
-    assert not row.completed, "a run that raised must not be recorded as finished"
+    assert row.outcome not in (OK, DEGRADED), "a run that raised must not be recorded as finished"
     assert row.at == SIX_FORTY.isoformat()
     assert "calendar" in row.reached, "what it did read before dying is the diagnosis"
-    assert "jira (no probe)" in row.line(), "a source it never got to is still named"
+    assert ("jira", NO_PROBE) in [(s.name, s.reason) for s in row.skipped], (
+        "a source it never got to is still named"
+    )
     # The failure is kept, head-first and trimmed to one line - a long temp path
     # is exactly the case the trim exists for, so assert the head, not the tail.
     assert row.failure.startswith("[Errno 2] No such file or directory")
@@ -212,29 +212,5 @@ def test_a_morning_that_bailed_before_reading_anything_is_not_a_success(tmp_path
         pass
 
     row = RunRow.from_payload(log.recorded(RUN)[0])
-    assert row.outcome == UNCHECKED and not row.completed
-    assert "reached: none" in row.line()
-    assert runlog.last_completed_run("morning brief") is None
-    assert "last completed: never" in runlog.projection_line("morning brief")
-
-
-def test_a_dead_loop_is_still_visible_beside_a_healthy_one(tmp_path):
-    """Five loops share one log, so the projection is per loop.
-
-    A noon chaser running fine at 12:05 must not be the line `State.md` carries
-    while the morning brief has failed every day since tuesday.
-    """
-    log = EventLog.open(tmp_path / "events.db")
-    ticks = iter(SIX_FORTY + timedelta(hours=n) for n in range(0, 12))
-    runlog = RunLog(log, clock=lambda: next(ticks))
-
-    with pytest.raises(RuntimeError):
-        with runlog.run("morning brief") as run:
-            run.observe(_morning_rows())
-            raise RuntimeError("calendar auth expired")
-    runlog.record("noon chaser", _morning_rows())
-
-    assert runlog.last_run().loop == "noon chaser", "the fixture must be meaningful"
-    brief = next(line for line in runlog.projection_lines() if "morning brief" in line)
-    assert "failed" in brief and "last completed: never" in brief
-    assert "calendar auth expired" not in brief, "the wording stays in the log"
+    assert row.outcome == UNCHECKED
+    assert row.reached == ()

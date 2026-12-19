@@ -3,13 +3,11 @@
 USING IT
     log = RunLog(EventLog.open(path), clock=lambda: datetime.now(UTC))
 
-    with log.run("morning brief") as run:   # writes a row either way, re-raises
+    with log.run("loop: morning") as run:   # writes a row either way, re-raises
         run.observe(rows)
 
-    log.record("morning brief", rows, started=began)  # run already over
-    log.last_run("morning brief")           # RunRow | None
-    log.rows("morning brief")               # oldest first
-    log.projection_lines(expected=LOOPS)    # lines State.md MAY carry
+    log.record("loop: morning", rows, started=began)  # run already over
+    log.rows()                               # oldest first; `daydag.soak report` reads it
 
     row.outcome in (OK, DEGRADED, UNCHECKED, FAILED, UNREADABLE)
 
@@ -17,23 +15,17 @@ USING IT
         {"name": "jira", "source": "jira", "status": SKIPPED,
          "reason": AUTH, "detail": "401 unauthorized"}
     `status` is REACHED, SKIPPED or NOT_CONNECTED; any other is refused.
-    `reason` says why a row was skipped. Only this module's skip reasons
-    (AUTH, OVERFLOW, ...) print in a projection line; any other is kept in
-    the log and withheld there.
+    `reason` says why a row was skipped.
 
 CONTRACTS - break one and the guarantee is gone
-    1. Rows live in the event log, never in the vault. `projection_*` RETURN
-       lines; `State.md` has one writer and it is not this module.
-    2. `projection_*` withhold free text. A connector's 403 can quote the url it
-       was refused and carry a token; the log keeps that, a synced file does not.
-    3. `loop` renders VERBATIM in the projection - the one part not withheld or
-       vocabulary-gated. Keep loop names literal. A name derived from a meeting
-       title puts that title into a plaintext file synced to every device.
-    4. Feed it rows, never rendered report text. Parsing your own output makes
+    1. Rows live in the event log, never in the vault.
+    2. Keep loop names literal. A name derived from a meeting title puts that
+       title into every report that lists the loops.
+    3. Feed it rows, never rendered report text. Parsing your own output makes
        the report's wording load-bearing.
-    5. Pass the exception, not `str(exc)`. `str(RuntimeError())` is empty, and an
+    4. Pass the exception, not `str(exc)`. `str(RuntimeError())` is empty, and an
        empty failure scores the run as a success.
-    6. The clock is injected, because a stamped report is otherwise unassertable.
+    5. The clock is injected, because a stamped row is otherwise unassertable.
 
 WHY IT EXISTS
     There is no platform observability behind this agent, and SPEC section 7
@@ -43,29 +35,28 @@ WHY IT EXISTS
     only record that outlives the run, written to be read once, months later, by
     someone asking what happened on the 8th.
 
-    Per-loop projection lines rather than one line overall: any single line
-    across five loops can report the four healthy ones while the brief has been
-    dead since tuesday, which is the silence this exists to break.
+    `rows` degrades rather than raises. A payload from a newer schema becomes
+    one UNREADABLE row, because the moment the schema moved is exactly the
+    moment somebody is reading the history.
 
-    Both readers degrade rather than raise. A payload from a newer schema
-    becomes one UNREADABLE row, because the moment the schema moved is exactly
-    the moment somebody is reading the history.
+    The `State.md` projection and the `last_run` readers never had a caller and
+    retired on 2026-12-18 (tag `pre-value-pass-2026-12-18`); `daydag.soak
+    report` is the reader.
 
 KNOWN LIMIT
     A process killed hard - SIGKILL, laptop shut - never reaches the recording
-    code and leaves no row. So absence of a row is itself a finding, which is
-    why the projection reports WHEN the last run was and not merely that one
-    succeeded.
+    code and leaves no row. So absence of a row is itself a finding: the
+    scheduled jobs' own run files say whether one started.
 
     The rows this package writes are `REACHED` rows: `run.render` observes one
-    for the loop it rendered. A source a
-    brief could not check is named in the push (`brief.Reader`) and is not on
-    the run row. The skip words are for a caller that has a skip to report.
+    for the loop it rendered. A source a brief could not check is named in the
+    push (`brief.Reader`) and is not on the run row. The skip words are for a
+    caller that has a skip to report.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -134,36 +125,16 @@ UNCHECKED = "unchecked"
 #: under it, so one bad row degrades instead of taking the history with it.
 UNREADABLE = "unreadable"
 
-#: The outcomes that mean the run got to the end. Named as a set rather than as
-#: `!= FAILED` so an outcome nobody has invented yet - `UNREADABLE` was the
-#: first - is not silently counted as a success.
-_COMPLETED = (OK, DEGRADED)
-
 #: A failure trimmed to something one line can carry. A run row is read in a
 #: list of run rows; a pasted traceback makes the whole list unreadable, and the
 #: traceback itself was never in the log to begin with.
 FAILURE_LIMIT = 160
-
-#: Rendered where a list would otherwise be empty. "reached:" followed by
-#: nothing reads like a tidy run; `reached: none` reads like what it is.
-NONE = "none"
-
-#: Stands in for the failure text where the text itself must not be repeated -
-#: the `State.md` projection. See `RunRow.line`.
-WITHHELD = "see the event log"
 
 #: A failure that was reported without saying anything. Better than the empty
 #: string, which is indistinguishable from no failure at all.
 UNSTATED = "failure reported with no message"
 
 _STATUSES = (REACHED, SKIPPED, NOT_CONNECTED)
-
-#: The skip reasons above, and the empty string a reached row carries. The
-#: closed vocabulary the projection is allowed to print: a reason is a word like
-#: `auth` or `overflow` that sends the reader somewhere, never a sentence a
-#: connector wrote. A reason outside this set is still kept in the log - see
-#: `Skip.line`.
-_KNOWN_REASONS = frozenset({"", NO_PROBE, AUTH, OVERFLOW, SHAPE, FETCH, SKIP_FAILED})
 
 #: The loop of a row whose `loop` field could not be read. Not a real loop: it
 #: means "some loop ran and this row cannot say which", and it is never itself
@@ -220,10 +191,8 @@ def _timestamp_or_unknown(value: Any) -> str:
     """A stored `at`, kept only if it still looks like a timestamp.
 
     Used on the unreadable path, where the payload is by definition one this
-    version could not parse - so its `at` is arbitrary text that would otherwise
-    be interpolated straight into the `State.md` projection line. Everything
-    else on that line is vetted; a schema that made `at` a record would print
-    its `str()`, urls and all, into a plaintext file synced to every device.
+    version could not parse - so its `at` is arbitrary text, and a schema that
+    made `at` a record would print its `str()`, urls and all, as a time.
     """
     if isinstance(value, str) and value and len(value) <= 40 and set(value) <= _STAMP_CHARS:
         return value
@@ -245,8 +214,7 @@ class Skip:
     three as "unavailable" sends them to all three.
 
     A bare name is what a missing reason degrades to, not something this
-    refuses - `line()` prints the name alone rather than `jira ()`. Nothing
-    enforces a non-empty reason, because the enforcement would have to live in
+    refuses. Nothing enforces a non-empty reason, because the enforcement would have to live in
     the caller, and a row that arrived without a reason is still worth logging
     as a skip that happened.
     """
@@ -256,29 +224,12 @@ class Skip:
     reason: str
     detail: str = ""
 
-    def line(self, *, free_text: bool = True) -> str:
-        """This skip as one fragment: `jira (auth)`.
-
-        `free_text=False` prints the reason only if it is one of this module's
-        skip reasons - a closed vocabulary of words like `auth` and `overflow`.
-        Nothing checks what a caller puts in a row, and this fragment is
-        rendered into the line offered to `State.md`, so a reason carrying a
-        connector's own sentence (a url with a token in the query string) would
-        land in a synced plaintext file. The log keeps the reason either way.
-        """
-        reason = self.reason
-        if not free_text and reason not in _KNOWN_REASONS:
-            reason = WITHHELD
-        return f"{self.name} ({reason})" if reason else self.name
-
 
 def _skip(entry: Any) -> Skip:
     """One stored skip, type-checked field by field.
 
-    `Skip(**entry)` alone accepts any value types, and this is the one list
-    whose contents reach the vault: `Skip.line` renders the reason verbatim into
-    `projection_line`, which is the line `free_text=False` exists to keep
-    free of connector-chosen text. So it degrades to `UNREADABLE` like the rest.
+    `Skip(**entry)` alone accepts any value types, so a skip of the wrong shape
+    degrades the row to `UNREADABLE` like the rest.
     """
     if not isinstance(entry, Mapping):
         raise TypeError(f"a skip is {type(entry).__name__}, not a record")
@@ -307,46 +258,9 @@ class RunRow:
     reached: tuple[str, ...] = ()
     skipped: tuple[Skip, ...] = ()
     #: Sources deliberately never wired up. Kept for the reader who wonders why
-    #: a source is in neither list, and left out of `line()` because an apology
-    #: for Granola would be a permanent line in every run of every loop.
+    #: a source is in neither list.
     not_connected: tuple[str, ...] = ()
     failure: str = ""
-
-    @property
-    def completed(self) -> bool:
-        """Whether the run got to the end having actually read something.
-
-        A degraded run did - naming a source it could not reach is guardrail 6
-        working. A failed one did not, and neither did one that observed no
-        source at all, because "it last ran fine" has to mean it read something.
-        """
-        return self.outcome in _COMPLETED
-
-    def line(self, *, free_text: bool = True) -> str:
-        """The one line SPEC section 7 asks for, plus the failure when there was one.
-
-        `free_text=False` is the form for a line leaving the log: it keeps the
-        fact of a failure and drops its wording, and holds each skip's reason to
-        the closed vocabulary. What is left is check names, loop names and a
-        timestamp - all of them the agent's own words. The rest is whatever a
-        connector chose to say, and a 403 that quotes the url it was refused can
-        carry a token in the query string. Fine in the log, which is outside the
-        vault; not fine in a line offered to a synced markdown file.
-        """
-        parts = [
-            self.at,
-            self.loop,
-            f"reached: {', '.join(self.reached) or NONE}",
-            f"skipped: {', '.join(s.line(free_text=free_text) for s in self.skipped) or NONE}",
-        ]
-        if self.failure:
-            # An unreadable row is labelled as one wherever it is rendered, not
-            # only in the projection. It may well be a run that succeeded, and
-            # any other consumer of `line()` - a push, a `status` command -
-            # would otherwise report a failure that never happened.
-            label = UNREADABLE if self.outcome == UNREADABLE else "failed"
-            parts.append(f"{label}: {self.failure if free_text else WITHHELD}")
-        return " · ".join(parts)
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -365,9 +279,9 @@ class RunRow:
 
         Strict on purpose, and strict about *types* rather than only about keys.
         A newer schema that enriches a list - `reached: [{"name": ..., "ms": 12}]`
-        - parses fine if nothing checks, and then blows up later inside
-        `line()`, which is well past the point where `rows` could have degraded
-        it. Failing here is what makes the `UNREADABLE` fallback work at all.
+        - parses fine if nothing checks, and then blows up later in a reader,
+        well past the point where `rows` could have degraded it. Failing here
+        is what makes the `UNREADABLE` fallback work at all.
         """
         return cls(
             at=_text(payload["at"], "at"),
@@ -384,11 +298,10 @@ class RunRow:
         """A stand-in for a row this version of the code cannot parse.
 
         Guardrail 6 across time rather than across sources: one row written by a
-        newer schema must not take `rows`, `last_run` and the projection down
-        with it, because the moment the schema moved is exactly the moment
-        somebody is reading the history. The row keeps its place in the
-        sequence, says it cannot be read, and counts as neither a success nor a
-        failed run.
+        newer schema must not take `rows` down with it, because the moment the
+        schema moved is exactly the moment somebody is reading the history. The
+        row keeps its place in the sequence, says it cannot be read, and counts
+        as neither a success nor a failed run.
         """
         # A payload that is not a record at all has no `.get`, and raising from
         # inside the handler that exists to degrade would take down the whole
@@ -440,7 +353,7 @@ class Run:
                 # The type matters as much as the presence. A truthy non-string
                 # name is accepted, stored, serialised - and then rejected by
                 # the reader, so the row that was written successfully comes
-                # back `UNREADABLE` forever and `line()` raises on the way.
+                # back `UNREADABLE` forever.
                 raise ValueError(f"a row carries no check name: {dict(row)!r}")
             if status not in _STATUSES:
                 raise ValueError(
@@ -489,13 +402,9 @@ class Run:
             outcome = OK
         return RunRow(
             at=self.at,
-            # Trimmed here, because `RunRow.line` says the parts it keeps are
-            # "all of them the agent's own words" - and `loop` is the caller's.
-            # `unreadable()` already trims this same field on the degraded-read
-            # path, so this was one path capped and its twin not, with the live
-            # write being the uncapped one. The newline matters more than the
-            # length: `projection_line` is offered to `State.md`, and a name
-            # carrying one breaks the file rather than just making a long line.
+            # Trimmed here as `unreadable()` trims it on the degraded-read path:
+            # one line, bounded, so a name with a newline in it cannot break a
+            # report that lists the loops.
             loop=_one_line(self.loop),
             outcome=outcome,
             reached=tuple(row["name"] for row in by_status[REACHED]),
@@ -540,8 +449,8 @@ class RunLog:
         """Write one row for a run that is already over. Returns the row.
 
         Args:
-            loop: which loop ran. Rendered VERBATIM by `projection_*`, so keep
-                it a literal - see contract 3 in the module docstring.
+            loop: which loop ran. Keep it a literal - see contract 2 in the
+                module docstring.
             rows: one record per source, as `Run.observe` takes them. Anything
                 else raises, and the row is still written before the raise.
             started: when the run BEGAN. Without it `at` is the moment this was
@@ -625,101 +534,3 @@ class RunLog:
             except (KeyError, TypeError, AttributeError, ValueError):
                 rows.append(RunRow.unreadable(payload))
         return [row for row in rows if loop is None or row.loop in (loop, UNKNOWN_LOOP)]
-
-    def loops(self) -> list[str]:
-        """Every loop that has ever recorded a run, in first-seen order.
-
-        `UNKNOWN_LOOP` is not among them: it is not a loop, and reporting it as
-        one puts a permanent phantom outage in `State.md` for a loop that never
-        existed. Such a row is already folded into every real loop's history by
-        `rows`, which is where it does its work.
-        """
-        seen = dict.fromkeys(row.loop for row in self.rows())
-        return [name for name in seen if name != UNKNOWN_LOOP]
-
-    def last_run(self, loop: str | None = None) -> RunRow | None:
-        """The most recent run, whether or not it finished."""
-        rows = self.rows(loop)
-        return rows[-1] if rows else None
-
-    def last_completed_run(self, loop: str | None = None) -> RunRow | None:
-        """The most recent run that got to the end, degraded or not."""
-        return next((row for row in reversed(self.rows(loop)) if row.completed), None)
-
-    def projection_line(self, loop: str) -> str:
-        """One derived line for one loop, for `State.md` to carry if it wants.
-
-        ``loop`` is required, and that is the whole point. Five loops share this
-        log, so the last row overall is whichever loop ran most recently - and a
-        healthy noon chaser at 12:05 renders a perfectly clean line while the
-        morning brief has failed every day since tuesday. That is precisely the
-        silence this module exists to break, so there is no unscoped form to
-        reach for by accident. `projection_lines` covers all of them.
-
-        Leads with the *last* run rather than only the last successful one: on a
-        thursday morning "last successful run: tuesday" is the entire finding,
-        and a line that only ever showed successes would bury it. When the last
-        run did not finish, the last one that did is named after it - that pair
-        says whether this is a blip or has been broken since tuesday.
-
-        The failure's wording is withheld, because this line is offered to a
-        plaintext file synced to every device Nitin owns. Returned rather than
-        written: `State.md` has one writer and it is not this module.
-
-        ``loop`` itself is rendered VERBATIM, and it is the one part of this
-        line that is not withheld or vocabulary-gated. That is safe only while
-        a loop name is a fixed identifier the agent chose - "morning brief",
-        "noon chaser". It stops being safe the moment one is derived from data:
-        a prep loop named for its meeting would put that meeting's title into
-        a synced plaintext file, and guardrail 7 keeps exactly that out. The
-        trim on the way in bounds the length and strips newlines, so a name
-        cannot break the file's structure - it does not, and cannot, judge
-        whether the words are sensitive. Keep loop names literal.
-        """
-        return self._projection(loop, self.rows(loop))
-
-    def projection_lines(self, expected: Iterable[str] = ()) -> list[str]:
-        """One line per loop. The safe default for `State.md`.
-
-        Per loop rather than one line for everything, because the failure worth
-        surfacing is always "this loop stopped", and any single line across five
-        loops is a line that can report the four healthy ones.
-
-        ``expected`` names the loops that are *supposed* to run, and each one
-        gets a line whether or not it ever has. Without it a log holding no rows
-        renders nothing at all - so on day one, or after a lost event log, the
-        file goes blank exactly where it should be loudest. A caller that knows
-        its five scheduled loops should pass them.
-
-        The history is parsed once for all of them. Going through
-        `projection_line` per loop re-ran the query and re-parsed every row
-        three times per loop, against an append-only log that is never pruned,
-        on every `State.md` rewrite.
-        """
-        rows = self.rows()
-        observed = (
-            name for name in dict.fromkeys(row.loop for row in rows) if name != UNKNOWN_LOOP
-        )
-        return [
-            self._projection(loop, [r for r in rows if r.loop in (loop, UNKNOWN_LOOP)])
-            for loop in dict.fromkeys((*expected, *observed))
-        ]
-
-    @staticmethod
-    def _projection(loop: str, rows: Sequence[RunRow]) -> str:
-        """One projection line from one loop's rows, already parsed and in order."""
-        if not rows:
-            return f"last run: no run recorded for {loop} yet"
-        last = rows[-1]
-        if last.completed:
-            return f"last run: {last.line(free_text=False)}"
-        completed = next((row for row in reversed(rows) if row.completed), None)
-        since = f"· last completed: {completed.at if completed else 'never'}"
-        if last.outcome == UNREADABLE:
-            # Its own branch, because the generic one renders "failed:" and this
-            # run may well have succeeded - all that is known is that the row
-            # cannot be read by this version. Named by the loop asked about, not
-            # by the row's own: an unreadable row belongs to every loop, and
-            # printing its `?` renders each loop's line identically.
-            return f"last run: {last.at} · {loop} · {UNREADABLE} row {since}"
-        return f"last run: {last.line(free_text=False)} {since}"

@@ -1,15 +1,9 @@
-"""The gate's own instrument, which has to be right before it can judge.
+"""The performance read: what the scheduled jobs and the loops left behind, said plainly.
 
-BUILD's M2 gate says: run the brief by hand for five working days, log every
-edit requested, and pass when the count trends down. SPEC §8 adds the rule that
-actually changes the product - *anything he asks twice gets folded into the
-skill*. So the instrument has two jobs, and the second matters more: counting,
-and noticing a repeat.
-
-The failure to guard against is the flattering one. A gate whose arithmetic
-rounds toward "passed" tells you the brief is fit when it is not, and the whole
-point of the five days is to find out before four more loops render into the
-same templates.
+The failure to guard against is the flattering one: a day with no run reading
+as fine, a job counted before it existed, a crash with no reason given. Every
+case here builds the files a real run leaves (`runs/<job>-<day>.*`, event-log
+rows) and reads the report back.
 """
 
 from __future__ import annotations
@@ -18,194 +12,160 @@ from datetime import date
 
 import pytest
 
-from daydag.soak import REQUIRED_DAYS, Soak
+from daydag import soak
 from daydag.state import EventLog
 
-MON = date(2026, 9, 14)
+FRI = date(2026, 12, 18)
+THU, WED, TUE, MON = (date(2026, 12, d) for d in (17, 16, 15, 14))
 
 
 @pytest.fixture
-def journal(tmp_path):
-    return Soak(EventLog.open(tmp_path / "events.db"))
+def events(tmp_path):
+    return EventLog.open(tmp_path / "events.db")
 
 
-def _run(journal, day, *edits):
-    journal.shipped(day)
-    for edit in edits:
-        journal.note(edit, day=day)
+@pytest.fixture
+def runs(tmp_path):
+    folder = tmp_path / "runs"
+    folder.mkdir()
+    return folder
 
 
-# --------------------------------------------------------------------------
-# counting
-# --------------------------------------------------------------------------
+def _left(runs, name, text=""):
+    (runs / name).write_text(text, encoding="utf-8")
 
 
-def test_a_day_with_no_edits_still_counts_as_shipped(journal):
-    """The best possible day is the one with nothing to log, and a gate that
-    only counts edits would treat it as a day that never happened."""
-    journal.shipped(MON)
-
-    assert journal.report().days_shipped == 1
+def _read(events, runs, today=FRI, days=5):
+    return soak.report(events, runs, today=today, days=days).splitlines()
 
 
-def test_edits_are_counted_per_day(journal):
-    _run(journal, MON, "drop the emoji", "shorter overnight section")
-    _run(journal, MON.replace(day=15), "shorter overnight section")
-
-    report = journal.report()
-
-    assert report.per_day == {MON: 2, MON.replace(day=15): 1}
+def _line(lines, start):
+    (hit,) = [line for line in lines if line.strip().startswith(start)]
+    return hit
 
 
-def test_the_same_day_recorded_twice_is_still_one_day(journal):
-    """Re-running a brief after a fix is normal and must not inflate the gate."""
-    journal.shipped(MON)
-    journal.shipped(MON)
+def test_a_posted_morning_counts_and_a_missed_one_says_why(events, runs):
+    for day in (MON, TUE, WED, THU, FRI):
+        _left(runs, f"morning-{day}.attempts", "1")
+    for day in (MON, WED, THU, FRI):
+        soak.shipped(events, day)
+    _left(
+        runs,
+        f"morning-{TUE}.log",
+        "== 2026-12-15 06:45:01 PST morning (post: yes)\n"
+        "repos: 4 synced\n"
+        "Claude Code is still loading your organization's settings.\n"
+        "== 2026-12-15 06:46:10 PST done (exit 1)\n",
+    )
 
-    assert journal.report().days_shipped == 1
+    lines = _read(events, runs)
 
-
-# --------------------------------------------------------------------------
-# the gate
-# --------------------------------------------------------------------------
-
-
-def test_four_clean_days_do_not_pass_the_gate(journal):
-    """Five is the number in the ticket. Four perfect days is not four fifths
-    of an answer - the five exist to outlast a quiet week."""
-    for offset in range(4):
-        journal.shipped(MON.replace(day=14 + offset))
-
-    report = journal.report()
-
-    assert not report.passed
-    assert report.days_shipped < REQUIRED_DAYS
+    assert _line(lines, "morning:") == "morning: posted 4 of 5 working days"
+    assert _line(lines, "tue 15 dec") == (
+        "  tue 15 dec: 1 try, exit 1 - Claude Code is still loading your organization's settings."
+    )
 
 
-def test_five_days_trending_down_passes(journal):
-    _run(journal, date(2026, 9, 14), "a", "b", "c")
-    _run(journal, date(2026, 9, 15), "d", "e")
-    _run(journal, date(2026, 9, 16), "f")
-    _run(journal, date(2026, 9, 17), "g")
-    _run(journal, date(2026, 9, 18))
+def test_a_try_that_left_no_log_points_at_the_launcher_log(events, runs):
+    _left(runs, f"morning-{FRI}.attempts", "3")
 
-    assert journal.report().passed
+    assert _line(_read(events, runs), "fri 18 dec") == (
+        "  fri 18 dec: 3 tries, no log (see runs/launchd.log)"
+    )
 
 
-def test_five_days_with_edits_still_climbing_does_not_pass(journal):
-    """The gate is the trend, not the attendance."""
-    _run(journal, date(2026, 9, 14), "a")
-    _run(journal, date(2026, 9, 15), "b")
-    _run(journal, date(2026, 9, 16), "c", "d")
-    _run(journal, date(2026, 9, 17), "e", "f")
-    _run(journal, date(2026, 9, 18), "g", "h", "i")
+def test_a_day_nothing_tried_is_not_read_as_fine(events, runs):
+    _left(runs, f"morning-{MON}.attempts", "1")
+    soak.shipped(events, MON)
 
-    report = journal.report()
+    lines = _read(events, runs, today=THU, days=4)
 
-    assert not report.passed
-    assert "trend" in report.why.lower(), report.why
+    assert _line(lines, "morning:") == "morning: posted 1 of 3 working days"
+    assert _line(lines, "tue 15 dec").endswith("didn't run")
 
 
-def test_an_outstanding_repeat_blocks_the_gate_however_good_the_trend(journal):
-    """SPEC §8: anything asked twice gets folded into the skill. A repeat is
-    unfinished work on the skill itself, so a falling count does not excuse it -
-    that is exactly the case where the number flatters and the product has a
-    known, named defect sitting in it.
-    """
-    _run(journal, date(2026, 9, 14), "put the overlaps last", "drop the emoji")
-    _run(journal, date(2026, 9, 15), "put the overlaps last")
-    _run(journal, date(2026, 9, 16))
-    _run(journal, date(2026, 9, 17))
-    _run(journal, date(2026, 9, 18))
+def test_a_run_that_started_and_never_finished_says_so(events, runs):
+    _left(
+        runs,
+        f"morning-{FRI}.log",
+        "== 2026-12-17 06:45:01 PST morning (post: yes)\n"
+        "== 2026-12-17 06:46:10 PST done (exit 0)\n"
+        "== 2026-12-18 06:45:01 PST morning (post: yes)\n"
+        "fetching mirrors\n",
+    )
 
-    report = journal.report()
-
-    assert not report.passed
-    assert "put the overlaps last" in report.repeats
-    assert "repeat" in report.why.lower(), report.why
+    assert (
+        _line(_read(events, runs), "fri 18 dec")
+        == "  fri 18 dec: never finished - fetching mirrors"
+    )
 
 
-def test_a_repeat_that_was_folded_in_stops_blocking(journal):
-    """Or the gate can never close once anything is asked twice."""
-    _run(journal, date(2026, 9, 14), "put the overlaps last", "drop the emoji")
-    _run(journal, date(2026, 9, 15), "put the overlaps last")
-    for offset in (2, 3, 4):
-        journal.shipped(date(2026, 9, 14 + offset))
-    journal.folded("put the overlaps last")
+def test_today_is_not_counted_before_its_run(events, runs):
+    """A report read at 6am is not a missed morning."""
+    _left(runs, f"morning-{THU}.attempts", "1")
+    soak.shipped(events, THU)
 
-    report = journal.report()
+    lines = _read(events, runs, today=FRI, days=1)
 
-    assert report.repeats == ()
-    assert report.passed, report.why
+    assert _line(lines, "morning:") == "morning: posted 0 of 0 working days"
 
 
-# --------------------------------------------------------------------------
-# spotting the repeat
-# --------------------------------------------------------------------------
+def test_weekends_and_days_before_a_job_existed_do_not_count(events, runs):
+    _left(runs, f"sponsor-page-{THU}.done", "RESULT: no 1:1 on 2026-12-21")
+    _left(runs, f"sponsor-page-{FRI}.attempts", "3")
+
+    lines = _read(events, runs, days=14)
+
+    assert _line(lines, "sponsor-page:") == "sponsor-page: finished 1 of 2 working days"
+    assert _line(lines, "last, thu 17 dec") == "  last, thu 17 dec: RESULT: no 1:1 on 2026-12-21"
 
 
-def test_a_repeat_is_seen_through_casing_and_punctuation(journal):
-    """He is typing these into a terminal on five different mornings. Matching
-    the literal string would miss almost every real repeat."""
-    _run(journal, date(2026, 9, 14), "Drop the emoji.")
-    _run(journal, date(2026, 9, 15), "drop the emoji")
+def test_a_long_last_line_is_clipped(events, runs):
+    _left(runs, f"morning-{FRI}.log", "x" * 500 + "\n== 2026-12-18 06:46:10 PST done (exit 2)\n")
 
-    assert journal.report().repeats == ("Drop the emoji.",)
+    hit = _line(_read(events, runs), "fri 18 dec")
 
-
-def test_two_edits_asked_on_the_same_day_are_not_a_repeat(journal):
-    """Saying it twice in one sitting is one correction, not a trend."""
-    _run(journal, date(2026, 9, 14), "drop the emoji", "drop the emoji")
-
-    assert journal.report().repeats == ()
+    assert hit.startswith("  fri 18 dec: exit 2 - xxx") and hit.endswith("…")
+    assert len(hit) < 160
 
 
-def test_different_edits_are_not_collapsed(journal):
-    _run(journal, date(2026, 9, 14), "drop the emoji")
-    _run(journal, date(2026, 9, 15), "drop the overnight section")
+def test_loops_show_use_in_the_window_and_when_the_quiet_ones_last_ran(events, runs):
+    for at, loop, outcome in (
+        ("2026-12-16T09:00:00-08:00", "loop: morning", "ok"),
+        ("2026-12-17T09:00:00-08:00", "loop: morning", "failed"),
+        ("2026-11-17T18:00:00-08:00", "loop: eod", "ok"),
+        ("2026-09-20T13:58:00-07:00", "loop: week-ahead", "ok"),
+    ):
+        events.record("run", at=at, loop=loop, outcome=outcome, reached=[], failure="")
 
-    assert journal.report().repeats == ()
+    lines = _read(events, runs)
 
-
-# --------------------------------------------------------------------------
-# it lives outside the vault
-# --------------------------------------------------------------------------
-
-
-def test_the_journal_writes_nothing_to_the_vault(tmp_path):
-    """CLAUDE.md §8: history and metrics go to the event log, outside the vault,
-    and a brief's edits quote its content - meeting titles and names."""
-    vault = tmp_path / "vault"
-    vault.mkdir()
-    journal = Soak(EventLog.open(tmp_path / "events.db"))
-
-    _run(journal, MON, "cut the 1:1 with the candidate from the list")
-
-    assert not any(p.is_file() for p in vault.rglob("*"))
+    assert _line(lines, "loops rendered:") == "loops rendered: morning 2 (1 failed)"
+    quiet = _line(lines, "not run:")
+    assert "eod (last tue 17 nov)" in quiet and "chase (never)" in quiet
+    assert "week-ahead" not in quiet, "a retired loop is not a quiet one"
 
 
-def test_too_few_days_reports_no_trend_rather_than_a_favourable_one(journal):
-    """`trending` is read on its own, not only through `passed`.
+def test_a_missing_runs_folder_is_a_line_not_a_crash(events, tmp_path):
+    lines = _read(events, tmp_path / "nowhere")
 
-    Two points cannot show a direction. Defaulting them to True is the
-    flattering failure this whole instrument exists to avoid - it would report
-    "edits are trending down" on day two of five.
-    """
-    _run(journal, date(2026, 9, 14), "a", "b")
-    _run(journal, date(2026, 9, 15), "c")
-
-    assert journal.report().trending is False
+    assert any(line.startswith("couldn't read") for line in lines)
+    assert lines[-1].startswith(("loops rendered:", "  not run:"))
 
 
-def test_a_day_logged_only_by_its_edits_still_counts(journal):
-    """A morning where he fires off a correction without anyone calling
-    `shipped()` is a day the brief ran - the edit is the proof. Counting only
-    explicit `shipped()` calls would quietly need six mornings to pass a
-    five-day gate.
-    """
-    journal.note("drop the emoji", day=date(2026, 9, 14))
+def test_shipped_is_the_row_the_morning_script_checks(events):
+    """`scripts/morning.sh` queries this kind and payload by hand before posting."""
+    soak.shipped(events, FRI)
 
-    report = journal.report()
+    assert events.recorded("soak_shipped") == [{"day": "2026-12-18"}]
 
-    assert report.days_shipped == 1
-    assert report.per_day == {date(2026, 9, 14): 1}
+
+def test_the_cli_keeps_shipped_and_drops_the_gate(tmp_path, capsys):
+    log = str(tmp_path / "events.db")
+
+    assert soak.main(["shipped", "--log", log, "--day", "2026-12-18"]) == 0
+    assert soak.main(["report", "--log", log, "--runs", str(tmp_path), "--day", "2026-12-18"]) == 0
+    assert "daydag, last 14 days" in capsys.readouterr().out
+    for retired in ("note", "folded"):
+        with pytest.raises(SystemExit):
+            soak.main([retired, "an edit", "--log", log])
