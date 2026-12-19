@@ -69,8 +69,16 @@ reimplementing the ledger and the bounds from prose every morning.
 python -m daydag.run plan morning            # what to fetch, already bounded
 #   ... you run those queries over MCP ...
 python -m daydag.run render morning < payloads.json   # the push text
-python -m daydag.run render morning --payloads payloads.json   # same, from a file - use this when headless
+python -m daydag.run render morning --payloads payloads.json   # same, from a file
+python -m daydag.run render morning --session <session id>     # from this run's own transcript - the scheduled morning
 ```
+
+`--session` (or `--transcript <path>`) builds the payloads from the tool results
+Claude Code already wrote into the session's transcript (`daydag.transcript`), so
+nothing is copied: make the plan's calls, then render. It shapes calendar, the
+Slack searches, Gmail, the weekly note and the closure reads; a step it cannot
+shape, or one nothing answered, is left out and renders as "couldn't check". A
+`--payloads` file given as well fills or overrides keys.
 
 **Posting the morning (#185).** `render morning` fits the brief to one Slack
 message. Render once and post what it printed: everything ABOVE the line

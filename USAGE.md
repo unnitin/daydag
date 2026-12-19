@@ -333,6 +333,17 @@ and logs the soak day as shipped only when the post is byte-for-byte what
 render printed. Only the morning is scheduled (your call, 2026-10-12); the
 other loops stay on demand.
 
+Since 2026-12-19 the run is fetch-and-post only. Render reads the connector
+results from the run's own transcript (`--session`), so the model no longer
+retypes them into a payloads file, and the run is on Sonnet
+(`DAYDAG_MORNING_MODEL=opus` puts it back). Each run, and each progress-site
+run, leaves a `run_stats` row - minutes, model calls, tokens, tool calls and
+failures, and whether the post matched what render printed:
+
+```sh
+python -m daydag.transcript report --log ~/.local/state/daydag/events.db
+```
+
 ```sh
 scripts/install-morning.sh             # install or update the 06:43 weekday job
 scripts/install-morning.sh --remove    # take it off

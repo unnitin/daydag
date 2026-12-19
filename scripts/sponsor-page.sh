@@ -167,8 +167,14 @@ rc=0
 {
   echo "== $(date '+%F %T %Z') sponsor-page for $DAY (post: $POST)"
   .venv/bin/python -m daydag.repos sync --log "$EVENTS" || echo "repos: refresh failed (exit $?)"
-  "$CLAUDE" -p "$PROMPT" --max-turns 300 --output-format text \
+  # A known session id, so the stats step can find and measure this run.
+  SESSION=$(uuidgen | tr '[:upper:]' '[:lower:]')
+  "$CLAUDE" -p "$PROMPT" --session-id "$SESSION" --max-turns 300 --output-format text \
     --add-dir "$SITE_DIR" "$RUNS" --allowedTools "${allowed[@]}" </dev/null || rc=$?
+  # Minutes, model calls, tokens and tools as a `run_stats` row; never fails the run.
+  .venv/bin/python -m daydag.transcript stats --session "$SESSION" --loop progress-site \
+    --log "$EVENTS" --sent-with mcp__claude_ai_Slack__slack_send_message \
+    || echo "stats: not measured (exit $?)"
   echo "== $(date '+%F %T %Z') done (exit $rc)"
 } >>"$LOG" 2>&1
 
