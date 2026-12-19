@@ -165,8 +165,10 @@ Create Music Group/
     Decisions.md       # pending decisions; Nitin answers in place              (both write it)
     Watchlist.md       # repos · Jira projects · channels · prep rules           (config; Nitin's, agent proposes)
     Style.md           # what feedback taught, one rule per row with scope and lifetime (Nitin's; agent appends `inferred` rows)
-    Proposals/         # proposed diffs awaiting a yes, one file each            (agent-written, deleted on apply)
-    Archive/           # pre-cutover snapshots of anything DayDAG took custody of
+    Proposals/         # proposed diffs and drafts awaiting a yes, one subfolder per kind (README.md in it names each
+                       #   and its writer): workstreams/ progress-tab/ weekly-notes/ ingest/ drafts/ progress-site/ team-practices/
+    Archive/           # pre-cutover snapshots of anything DayDAG took custody of, and proposals/<kind>/:
+                       #   proposals that were applied, superseded or expired
   Fact Base/           # unchanged — Nitin's, plus Workstreams (see custody, below)
   Weekly Notes/        # unchanged — weekly-planning's
   Meeting Prep/        # unchanged — weekly-planning's
@@ -177,7 +179,7 @@ Four files rather than one, because they have genuinely different edit patterns 
 - **`State.md`** is the record, and DayDAG appends to it. It parses the file, adds what the run derived and is not already there, and renders the rest back byte-for-byte - sub-bullets, struck items and the sections the writer does not own are all his. It was a projection rewritten every loop until #130, which is how an `eod` run that derived nothing truncated a hand-written chase list to 41 bytes on 2026-09-14. His corrections were always documented as winning over derived state; now nothing re-derives, so nothing can lose to it.
 - **`Decisions.md`** is a conversation. He writes `no` next to a line and the next loop reads it. Mixing that into a file the agent regenerates is how an answer gets overwritten before it's seen.
 - **`Watchlist.md`** is config: which repos, which Jira projects, which channels. It changes monthly, it's his to set, and it should not be buried in a file that churns daily.
-- **`Proposals/`** exists because the remote execution option can't edit the vault in place. A proposed diff as a file works in both execution contexts, and gives a yes/no something to point at.
+- **`Proposals/`** exists because the remote execution option can't edit the vault in place. A proposed diff as a file works in both execution contexts, and gives a yes/no something to point at. A proposal ends when its frontmatter `status:` says `applied`, `superseded` or `expired`, with a `why:` that cites the evidence; whoever decides that (a session, or the skill that applied it) writes the line. The morning job's `daydag.proposals file` then moves it to `Archive/proposals/<kind>/`, files any note left loose in `Proposals/` by its name, and logs each move in `Proposals/README.md`. It decides nothing itself (house rule 8: nothing auto-closes) and deletes nothing.
 
 `README.md` in that folder is not decoration. It is the one thing that stops a future session from inventing a fifth file.
 
@@ -224,7 +226,7 @@ session, which is what makes scheduling a design question rather than a crontab.
 | Fri 13:00 | weekly planning + progress | existing routine |
 | weekly | VP feedback scan | existing routine — **fed, never absorbed** |
 | Sun 17:25 → 17:30 | pulse → week-ahead | DayDAG |
-| weekdays 07:13, builds two working days before any meeting of five or fewer w/ the Sponsor (declined or cancelled ones included) or on the 1:1's two-week cadence; applies his go on big changes the next morning | progress website and backpocket refresh: each area's goal, the team's progress and his own contribution over the last two weeks, Gantts from live sources, the pyramid summary, the business plan, talking points, feedback questions; built on a staged copy, fact-checked by fresh agents, published only while the site is private; a Gmail draft to the Sponsor when the call is off; DM | `progress-site` - runs today, see USAGE "The day-before progress site" (the weekend deck refresh and the Claude Doc version it replaced are retired) |
+| weekdays 07:13, builds two working days before any meeting of five or fewer w/ the Sponsor (declined or cancelled ones included) or on the 1:1's two-week cadence; applies his go on big changes to the staged build the next morning | progress website and backpocket refresh: each area's goal, the team's progress and his own contribution over the last two weeks, Gantts from live sources, the pyramid summary, the business plan, talking points, feedback questions; built on a staged copy, fact-checked by fresh agents, staged for a session to publish (a headless run has no artifact tools); DM; the session drafts the Gmail update when the call is off | `progress-site` - runs today, see USAGE "The day-before progress site" (the weekend deck refresh and the Claude Doc version it replaced are retired) |
 
 Five DayDAG schedules, not six: the pulse is a pre-step of three of them.
 

@@ -313,7 +313,13 @@ U+26A0 the vault actually uses, not the emoji-presentation variant.
    Slack, Gmail, calendar, Jira - is a draft awaiting a per-item yes.
 2. **Write only inside `DayDAG/`.** The weekly note, `Fact Base/Workstreams.md`, the
    Goals doc and the feedback log each have another sole writer. Propose a block diff
-   into `DayDAG/Proposals/`; never edit them, and never rewrite any note wholesale.
+   into `DayDAG/Proposals/`, in its kind's subfolder - `weekly-notes/` for a weekly
+   note, `ingest/` for edits from a notes ingest, `drafts/` for a document or prep
+   drafted for someone else (`Proposals/README.md` lists them all; never a loose
+   file); never edit them, and never rewrite any note wholesale. When one lands,
+   or a later one replaces it, or its moment passes, set its `status:` to
+   `applied`, `superseded` or `expired` with a `why:` citing the evidence, and the
+   morning's `daydag.proposals file` archives it. Never on inference.
 3. **Personnel, comp and M&A are treated like any other item** - quoted in the DM and
    written to `DayDAG/State.md` the same way. Changed 2026-09-25 on the principal's
    explicit decision (#180): "i think we should treat sensitive items the same" /
@@ -361,7 +367,8 @@ U+26A0 the vault actually uses, not the emoji-presentation variant.
 - **Notion lags ~a week.** Check Gmail before declaring a meeting note missing, and
   keep the ledger row open rather than closing it - a late note backfills.
 - **Obsidian recency needs the filesystem.** Semantic search surfaces old notes; list
-  `Weekly Notes/` and sort filenames instead. Ranges are Mon-Fri, not Sun-Sat.
+  `Weekly Notes/` and sort the `MMDD-MMDD.md` filenames instead - a subfolder or a
+  copy is not a weekly note. Ranges are Mon-Fri, not Sun-Sat.
 - **Jira is read-only** (`read:jira-work`), live board `CDI`. Bound every JQL - an
   unbounded four-project query returned 125k chars.
 - **Databricks is on-demand only** and never blocks a brief. Expired OAuth surfaces as

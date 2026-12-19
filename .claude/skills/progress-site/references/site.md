@@ -152,8 +152,18 @@ checks the first three (`LEADS`, `FORMAT`); the screenshots check the rest.
   - one ending per column: every item a sentence with a full stop, or none of them
     (`FORMAT` fails a mix). Nine of twelve assumptions had none.
   - one wording pattern per column: full sentences or short phrases, not both.
-  - a phone layout that stacks (`@media(max-width:640px)`): look at the page at
-    390px wide as well as 1300px when a table or list changes.
+    The assumptions each open with what is to be confirmed ("The multiple: 20x,
+    against the 12-17x catalog range."); an input cell is its value, a colon, then
+    its basis ("50%: the low case takes 25%, the high case 75%.").
+  - the full width of the page, like the tables: a list capped narrower than the
+    exhibits below it reads as a different element.
+  - a phone layout that stacks (`@media(max-width:640px)`): when a table or list
+    changes, run `site-check.sh phone <index.html> <run folder> <view id>...` and
+    look at `phone/<id>.png`. A `--window-size` under about 500px only crops a
+    wider layout, so the step lays the page out in a 390px iframe.
+  - a cell or item that ends on a footnote ends with its full stop before the
+    marker: `rule of thumb.<button class="fn" ...>`. Cost a round: the edit that
+    looked for `rest</td>` found nothing, because the cell ended on a button.
 - Hyphens, never em dashes (`site-check.sh` counts them).
 - BCG palette tokens from the `:root` block, light and dark through `light-dark()`;
   never a raw hex in a new rule unless the palette lacks it.

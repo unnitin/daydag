@@ -549,9 +549,10 @@ _KINDS = {"OUT_OF_OFFICE": "ooo", "FOCUS_TIME": "focus"}
 def _person(attendee: Any) -> bool:
     if not isinstance(attendee, Mapping):
         return False
-    return not attendee.get("resource") and not str(attendee.get("email", "")).endswith(
-        "resource.calendar.google.com"
-    )
+    # A room's address is <id>@resource.calendar.google.com: compare the domain
+    # whole, so a person whose address merely ends in those words still counts.
+    domain = str(attendee.get("email", "")).rpartition("@")[2].lower()
+    return not attendee.get("resource") and domain != "resource.calendar.google.com"
 
 
 def calendar_record(event: Mapping[str, Any]) -> dict[str, Any]:

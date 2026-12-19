@@ -126,6 +126,15 @@ rc=0
   # fetching them all again (run.MIRRORS_FRESH_FOR). It moves each repo's read position, so a
   # DAYDAG_POST=no dry run uses up that window the same way a real one does.
   .venv/bin/python -m daydag.repos sync --log "$EVENTS" || echo "repos: refresh failed (exit $?)"
+  # Then DayDAG/Proposals/ (daydag.proposals): a note left loose goes to its
+  # kind's folder, a note whose status says applied, superseded or expired goes
+  # to Archive/proposals/. The shell runs it too, so it needs no permission and
+  # never stops the brief; a dry run only says what it would move.
+  if [[ "$POST" == "yes" ]]; then
+    .venv/bin/python -m daydag.proposals file || echo "proposals: filing failed (exit $?)"
+  else
+    .venv/bin/python -m daydag.proposals file --dry-run || echo "proposals: filing failed (exit $?)"
+  fi
   # stdin from /dev/null: headless, there is no terminal to wait on, and a
   # `claude -p` given a closed pipe reads it as an empty prompt and moves on.
   # No Read and no Write: nothing in the four steps opens or writes a file, and

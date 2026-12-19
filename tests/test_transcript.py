@@ -466,6 +466,10 @@ def test_an_event_is_shaped_the_way_the_ledger_reads_it(identities):
             {"email": "principal@example.com", "self": True, "responseStatus": "accepted"},
             {"email": "vp.data@example.com", "responseStatus": "tentative"},
             {"email": "c_room@resource.calendar.google.com", "resource": True},
+            # A room the connector did not flag is still a room, by its domain.
+            {"email": "c_board@Resource.Calendar.Google.com"},
+            # A person whose domain only ends in the same words is a person.
+            {"email": "ops@myresource.calendar.google.com"},
         ],
         "attachments": [
             {
@@ -499,6 +503,7 @@ def test_an_event_is_shaped_the_way_the_ledger_reads_it(identities):
     assert [a["email"] for a in shaped["attendees"]] == [
         "principal@example.com",
         "vp.data@example.com",
+        "ops@myresource.calendar.google.com",
     ], "a room is not a person"
     assert shaped["notes_attached"] is True and shaped["permalink"].endswith("eid=ev1")
     assert "description" not in shaped, "an event description is attacker-controlled text"
