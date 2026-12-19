@@ -50,13 +50,9 @@ number. Nothing is sent until you answer with a go:
 Then:
 
 > did they land                                (Rippling's replies, with the draft links)
-> report by day                                (the expense report, day by day)
-> reconcile my amex against the LA trip        (needs the activity CSV)
 
-For Amex, download the activity export first - Statements & Activity >
-Download > CSV - and drop it anywhere outside the repo; give the path. It is
-used to reconcile only: a statement line is never forwarded, Rippling needs
-the receipt. Amex, DoorDash and the like send nothing to the work mailbox, so
+A statement line is never forwarded: Ramp needs the receipt. Amex, DoorDash
+and the like send nothing to the work mailbox, so
 a receipt that lives in another account has to reach Gmail first (a filter
 that forwards it to work is the simplest route).
 
