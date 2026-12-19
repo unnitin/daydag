@@ -33,6 +33,16 @@
 > Still open, in the review's order: the six morning and scheduled-path fixes, then the
 > retire-or-wire calls (`delivery`, the run log's read side, the notes-gaps projection,
 > `ingestion`, the soak gate), then the shared kernel and the loop table.
+>
+> **Status, 2026-12-18.** Four retire-or-wire calls, his, are one PR, a commit each:
+> the Sunday week-ahead (never scheduled, run once; D4's Monday prep queue went with it),
+> `delivery.py` (reverses D3: it never sent - the morning is posted by the headless run's
+> own Slack call), the run log's read side and the soak gate (replaced by one read he asked
+> to keep, `python -m daydag.soak report`), and the morning/EOD `State.md` projection with
+> its notes gaps (`render ingest --write-state` stays). Source went from 20,828 lines in 31
+> modules to 19,428 in 29; tests from 1,660 to 1,540. Every remaining loop's output over
+> the 18 payload files is byte-identical. Guardrail cases went from 287 to 271, each with
+> no live subject, named in the PR. Restore point: tag `pre-value-pass-2026-12-18`.
 
 **Refreshed 2026-10-02 against `main` at `a1497ee`.** First written 2026-09-18,
 built as a twelve-PR stack 09-18 to 09-20, parked 09-20, never merged. This
