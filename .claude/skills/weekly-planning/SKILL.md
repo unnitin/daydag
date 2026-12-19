@@ -11,6 +11,9 @@ daydag:
     - vault:Weekly Notes/
     - vault:Meeting Prep/
     - vault:Fact Base/Workstreams.md
+    # Each write-back's changelog. A sub-id of daily-loops' `vault:DayDAG/Proposals/`
+    # folder, so its own artifact with its own single writer, as team-practices' is.
+    - vault:DayDAG/Proposals/workstreams/
   reads: [obsidian, calendar, slack, gmail, drive, atlassian, github]
   consumes: [evidence.pulse, evidence.slack, evidence.meetings]
   emits: [plan.week-ahead]
@@ -180,7 +183,7 @@ This skill **owns** maintaining the evergreen `Workstreams.md` — it's the dura
 - **Write path:**
   - If Obsidian write tools exist (e.g. `obsidian_upsert_section`, `obsidian_patch_frontmatter`): upsert each MOVED block with `dry_run:true` first to preview the diff, then commit, passing the `base_version` for conflict safety. On conflict, do **not** clobber — surface the diff.
   - If write tools are **not** available, the vault is read-only: **emit the full updated `Workstreams.md` to the outputs folder for paste** — no bash/filesystem writes to the vault.
-- **Produce a one-line-per-block changelog** (moved / new / unchanged) for the delivery summary.
+- **Produce a one-line-per-block changelog** (moved / new / unchanged) for the delivery summary, and, where the vault is writable, save it as `DayDAG/Proposals/workstreams/YYYY-MM-DD-workstreams-changelog.md` (never loose in `Proposals/`). When a changelog's edits are in Workstreams.md, set its `status: applied` with a `why:`; the morning job moves it to `DayDAG/Archive/proposals/workstreams/`.
 
 > Keep the weekly note thin: durable status lives here, not in the note. The note's bullets link in via `[[Workstreams#<heading>]]`; this write-back is what keeps those links truthful.
 

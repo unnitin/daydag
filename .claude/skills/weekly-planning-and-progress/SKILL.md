@@ -11,10 +11,12 @@ daydag:
   # question mark. Step 1, via `weekly-progress-reporting`:
   #   drive:${GDOC_GOALS_PRIORITIES}#progress   (the Progress tab)
   #   gmail:draft-highlights                    (a draft, never sent)
+  #   vault:DayDAG/Proposals/progress-tab/      (the paste-ready copy)
   # Step 2, via `weekly-planning`:
   #   vault:Weekly Notes/
   #   vault:Meeting Prep/
   #   vault:Fact Base/Workstreams.md            (moves to DayDAG at the cut, #37)
+  #   vault:DayDAG/Proposals/workstreams/       (each write-back's changelog)
   #
   # This is the row behind ARCHITECTURE's "Fri 13:00 weekly planning + progress".
   writes: []
